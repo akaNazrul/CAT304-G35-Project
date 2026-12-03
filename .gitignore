@@ -1,5 +1,8 @@
 PRD.md
 AGENTS.md
+.env
+.env.*
+!.env.example
 node_modules/
 apps/web/node_modules/
 apps/web/dist/
@@ -7,6 +10,8 @@ apps/web/coverage/
 apps/web/playwright-report/
 apps/web/test-results/
 apps/web/.vite/
+/design-idea/
+/tests/
 *.log
 .DS_Store
 Thumbs.db
