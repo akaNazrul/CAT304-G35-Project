@@ -1,0 +1,28 @@
+<section class="home-hero" aria-labelledby="home-title">
+  <div class="home-hero__copy">
+    <span class="nb-pill nb-pill--teal">For Malaysian CS students</span>
+    <h1 id="home-title">Every CS opportunity. <mark>One deadline list.</mark></h1>
+    <p>Find internships, hackathons, CTFs, conferences and certifications in one place. Save what you like and ask the assistant what to learn next.</p>
+    <form class="home-search" action="/opportunities" method="get">
+      <label for="hero-query">Search opportunities</label>
+      <input id="hero-query" name="q" type="search" placeholder="Search title or organizer" />
+      <label for="hero-category">Category</label>
+      <select id="hero-category" name="category">
+        <option value="">All categories</option>
+        <option>Internship</option>
+        <option>Hackathon</option>
+        <option>CTF</option>
+      </select>
+      <button class="nb-button nb-button--primary" type="submit">Search</button>
+    </form>
+  </div>
+  <aside class="home-hero__next" aria-label="Next deadlines">
+    <h2>Next up</h2>
+    <article class="nb-card">
+      <span class="nb-pill nb-pill--yellow">Hackathon</span>
+      <span class="nb-pill nb-pill--coral">D-02 days left</span>
+      <h3>Campus Build Sprint</h3>
+      <p>Example Tech Club</p>
+    </article>
+  </aside>
+</section>

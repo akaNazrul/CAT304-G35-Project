@@ -1,0 +1,12 @@
+PRD.md
+AGENTS.md
+node_modules/
+apps/web/node_modules/
+apps/web/dist/
+apps/web/coverage/
+apps/web/playwright-report/
+apps/web/test-results/
+apps/web/.vite/
+*.log
+.DS_Store
+Thumbs.db

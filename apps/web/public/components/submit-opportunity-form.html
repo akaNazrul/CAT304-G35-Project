@@ -1,0 +1,12 @@
+<form class="submission-form" action="#" method="post">
+  <div class="form-grid">
+    <label for="sample-title">Opportunity title<input id="sample-title" name="title" required /></label>
+    <label for="sample-organizer">Organizer<input id="sample-organizer" name="organizer" placeholder="Example Tech Club" required /></label>
+    <label for="sample-category">Category<select id="sample-category" name="category" required><option>Internship</option><option>Hackathon</option><option>CTF</option><option>Conference</option><option>Certification</option></select></label>
+    <label for="sample-deadline">Deadline<input id="sample-deadline" name="deadline" type="date" required /></label>
+    <label class="field--wide" for="sample-description">Description<textarea id="sample-description" name="description" rows="5" required></textarea></label>
+    <label class="field--wide" for="sample-url">Official URL<input id="sample-url" name="externalUrl" type="url" placeholder="https://example.com/event" required /></label>
+  </div>
+  <p>Status preview: <span class="nb-pill nb-pill--yellow">pending_review</span></p>
+  <button class="nb-button nb-button--primary" type="submit">Submit for review</button>
+</form>

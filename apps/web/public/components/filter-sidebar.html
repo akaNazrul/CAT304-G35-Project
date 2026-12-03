@@ -1,0 +1,28 @@
+<aside class="filters-panel" aria-labelledby="filter-title">
+  <div class="section-row">
+    <h2 id="filter-title">Filters</h2>
+    <button class="nb-button nb-button--secondary" type="reset">Clear</button>
+  </div>
+  <fieldset>
+    <legend>Domain</legend>
+    <label><input type="checkbox" name="domain" value="web" /> Web</label>
+    <label><input type="checkbox" name="domain" value="ai" /> AI</label>
+    <label><input type="checkbox" name="domain" value="security" /> Cybersecurity</label>
+    <label><input type="checkbox" name="domain" value="cloud" /> Cloud</label>
+  </fieldset>
+  <fieldset>
+    <legend>Location type</legend>
+    <label><input type="checkbox" name="location" value="onsite" /> On-Site</label>
+    <label><input type="checkbox" name="location" value="hybrid" /> Hybrid</label>
+    <label><input type="checkbox" name="location" value="remote" /> Remote</label>
+  </fieldset>
+  <fieldset>
+    <legend>Deadline</legend>
+    <label for="deadline-filter">Closing window</label>
+    <select id="deadline-filter" name="deadline">
+      <option>Any time</option>
+      <option>Within 5 days</option>
+      <option>Within 30 days</option>
+    </select>
+  </fieldset>
+</aside>

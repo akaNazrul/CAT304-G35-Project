@@ -1,0 +1,8 @@
+.error-boundary {
+  display: grid;
+  min-height: 70vh;
+  align-content: center;
+  justify-items: start;
+  gap: 1rem;
+  padding: 2rem;
+}

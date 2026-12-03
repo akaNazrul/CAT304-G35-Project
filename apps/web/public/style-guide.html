@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#F4F3EE" />
+    <title>UI style guide | CS CareerPrep</title>
+    <link rel="stylesheet" href="/style-guide.css" />
+  </head>
+  <body>
+    <main class="style-guide">
+      <span class="badge">Compiler Daylight / UI kit</span>
+      <h1>CS CareerPrep style guide</h1>
+      <p>Plain HTML reference for shared buttons, badges, cards, inputs, and list states.</p>
+      <section class="style-section">
+        <h2>Buttons</h2>
+        <div class="component-grid">
+          <div class="component-card"><button class="button button--primary">Primary action</button><button class="button">Secondary action</button></div>
+          <div class="component-card"><button class="button button--lime">Completed</button><button class="button button--yellow">Planning</button><button class="button button--coral">Urgent</button></div>
+          <div class="component-card"><button class="button disabled" disabled>Disabled</button><button class="button" aria-busy="true">Loading preview</button></div>
+        </div>
+      </section>
+      <section class="style-section">
+        <h2>Badges and cards</h2>
+        <div class="component-grid">
+          <article class="component-card"><span class="badge">Hackathon</span><h3>Campus Build Sprint</h3><p>Example Tech Club / Hybrid / Free</p></article>
+          <article class="component-card"><span class="badge">Good First Issue</span><h3>example-org/starter-cli</h3><p>Clearly fictional open-source sample.</p></article>
+        </div>
+      </section>
+      <section class="style-section">
+        <h2>Inputs and states</h2>
+        <div class="component-grid">
+          <label class="component-card">Search opportunities<input class="input" type="search" placeholder="Search title or organizer" /></label>
+          <div class="component-card"><strong>Loading</strong><div class="loading" aria-hidden="true"></div><div class="loading" aria-hidden="true"></div></div>
+          <div class="component-card state"><strong>Empty state</strong><p>No sample items match your filters.</p><button class="button button--yellow">Clear filters</button></div>
+          <div class="component-card state"><strong>Error state</strong><p>Sample data could not be loaded. Try again.</p><button class="button">Try again</button></div>
+        </div>
+      </section>
+      <p><a href="/">Return to CS CareerPrep</a></p>
+    </main>
+  </body>
+</html>

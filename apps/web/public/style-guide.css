@@ -1,0 +1,36 @@
+:root {
+  color-scheme: light;
+
+  --canvas: #F4F3EE;
+  --surface: #FFF;
+  --ink: #0F0F0F;
+  --cobalt: #3B82F6;
+  --lime: #A3E635;
+  --yellow: #FACC15;
+  --coral: #FB7185;
+  --violet: #A78BFA;
+  --teal: #2DD4BF;
+  --shadow-card: 4px 4px 0 var(--ink);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--canvas); color: var(--ink); font: 16px/1.5 Inter, Arial, sans-serif; }
+a { color: inherit; }
+h1, h2, h3 { font-family: "Space Grotesk", Arial, sans-serif; line-height: 1.15; }
+.static-page { display: grid; max-width: 1000px; gap: 1rem; margin: auto; padding: 2rem; }
+.style-guide { max-width: 1200px; margin: auto; padding: 1.5rem; }
+.style-section { display: grid; gap: 1rem; margin-block: 2rem; }
+.component-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 1rem; }
+.component-card { display: grid; align-content: start; gap: .75rem; border: 2px solid var(--ink); border-radius: 4px; background: var(--surface); padding: 1rem; box-shadow: var(--shadow-card); }
+.button { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; border: 2px solid var(--ink); border-radius: 4px; background: var(--surface); padding: .6rem .9rem; box-shadow: var(--shadow-card); font-weight: 700; text-decoration: none; }
+.button--primary { background: var(--cobalt); }
+.button--lime { background: var(--lime); }
+.button--yellow { background: var(--yellow); }
+.button--coral { background: var(--coral); }
+.badge { display: inline-flex; min-height: 28px; align-items: center; border: 2px solid var(--ink); border-radius: 999px; background: var(--teal); padding: .2rem .65rem; font: 700 .68rem monospace; text-transform: uppercase; }
+.input { width: 100%; min-height: 48px; border: 2px solid var(--ink); border-radius: 4px; background: var(--surface); padding: .65rem; font-size: 1rem; }
+.loading { min-height: 22px; background: repeating-linear-gradient(135deg, #eee 0 8px, #fff 8px 16px); }
+.state { border: 2px dashed var(--ink); background: var(--surface); padding: 1rem; }
+.disabled { opacity: .55; cursor: not-allowed; }
+
+@media (width <= 480px) { .style-guide, .static-page { padding: 1rem; } }

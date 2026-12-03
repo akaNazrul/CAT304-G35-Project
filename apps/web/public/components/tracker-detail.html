@@ -1,0 +1,22 @@
+<section class="tracker-detail" aria-labelledby="tracker-item-title">
+  <header class="tracker-detail__header">
+    <div><span class="nb-pill nb-pill--yellow">Planning to apply</span><h2 id="tracker-item-title">Campus Build Sprint</h2></div>
+    <button class="nb-button nb-button--secondary" type="button" aria-label="Close detail panel">Close</button>
+  </header>
+  <form class="tracker-detail__grid">
+    <div>
+      <label for="item-status">Status</label>
+      <select id="item-status" name="participationStatus">
+        <option>Saved</option><option>Exploring</option><option selected>Planning to apply</option><option>Registered</option><option>Completed</option>
+      </select>
+      <label for="reminder-date">Reminder date</label>
+      <input id="reminder-date" name="reminderDate" type="date" />
+    </div>
+    <div>
+      <label for="item-notes">Preparation notes</label>
+      <textarea id="item-notes" name="personalNotes" rows="5" placeholder="Questions to ask, documents to prepare"></textarea>
+      <button class="nb-button nb-button--primary" type="submit">Save changes</button>
+    </div>
+    <aside class="tracker-deadline"><span class="eyebrow">Deadline</span><strong>D-02</strong><span>days left</span></aside>
+  </form>
+</section>

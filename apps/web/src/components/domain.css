@@ -1,0 +1,106 @@
+.opportunity-card {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 290px;
+  flex-direction: column;
+  border: 2px solid var(--color-ink);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  padding: 1rem;
+  box-shadow: var(--shadow-card);
+  transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 160ms ease;
+}
+
+.opportunity-card__badges,
+.opportunity-card__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.opportunity-card h3 {
+  margin: 0.85rem 0 0.35rem;
+  font: 700 1.15rem/1.2 var(--font-display);
+}
+
+.opportunity-card h3 a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.opportunity-card h3 a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}
+
+.opportunity-card__organizer {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: #565650;
+}
+
+.opportunity-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin: 0.8rem 0 1rem;
+  font: 600 0.64rem/1.4 var(--font-mono);
+  text-transform: uppercase;
+}
+
+.opportunity-card__actions {
+  margin-top: auto;
+}
+
+.opportunity-card__actions .nb-button {
+  min-height: 44px;
+  padding: 0.55rem 0.75rem;
+}
+
+.icon-button {
+  display: inline-grid;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  place-items: center;
+  border: 2px solid var(--color-ink);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  cursor: pointer;
+}
+
+.stat-tile {
+  display: grid;
+  min-height: 110px;
+  align-content: space-between;
+  gap: 0.5rem;
+  border: 2px solid var(--color-ink);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  padding: 1rem;
+  box-shadow: var(--shadow-card);
+}
+
+.stat-tile strong {
+  font: 700 clamp(1.7rem, 4vw, 2.5rem)/1 var(--font-display);
+}
+
+.stat-tile--yellow { background: var(--color-yellow); }
+.stat-tile--cobalt { background: var(--color-cobalt); }
+.stat-tile--lime { background: var(--color-lime); }
+.stat-tile--coral { background: var(--color-coral); }
+
+.stat-tile__detail {
+  font-size: 0.8rem;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .opportunity-card:hover {
+    transform: translate(-2px, -2px);
+    box-shadow: 6px 6px 0 var(--color-ink);
+  }
+}

@@ -1,0 +1,4 @@
+*.html linguist-detectable
+*.css linguist-detectable
+package-lock.json linguist-generated
+public/** linguist-documentation=false
