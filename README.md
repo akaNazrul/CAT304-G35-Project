@@ -48,4 +48,4 @@ npm run test:e2e
 npm run language-check
 ```
 
-Playwright responsive screenshots are written to the repository-level `tests/screenshots/` directory. The supplied PNGs remain the visual comparison references. This workspace is intentionally not initialized as a Git repository; the project owner will create it.
+Playwright responsive screenshots are written to the repository-level `tests/screenshots/` directory. The supplied PNGs remain the visual comparison references.
