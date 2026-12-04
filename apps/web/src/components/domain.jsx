@@ -1,7 +1,12 @@
-import { ArrowRight, Bookmark, Clock3, CodeXml, Flag, Gift, BriefcaseBusiness, Mic, BadgeCheck } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowRight, BadgeCheck, Bookmark, Briefcase, Clock3, CodeXml, Flag, Gift, Mic } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getCountdown } from '../lib/countdown.ts';
-import { placeholderSaveAction } from '../lib/placeholders/placeholderActions.js';
+import {
+  getTrackedItemStatus,
+  removeOpportunityFromTracker,
+  saveOpportunityToTracker,
+} from '../features/opportunities/opportunityService.js';
 import { Button, Pill } from './ui.jsx';
 import { useApp } from '../contexts/AppContext.jsx';
 
@@ -14,7 +19,7 @@ const categoryTone = {
 };
 
 const categoryIcons = {
-  Internship: BriefcaseBusiness,
+  Internship: Briefcase,
   Hackathon: CodeXml,
   CTF: Flag,
   Conference: Mic,
@@ -32,12 +37,62 @@ export function CountdownBadge({ deadline }) {
   return <Pill tone={countdown.urgent ? 'coral' : 'neutral'}><Clock3 size={13} aria-hidden="true" />{countdown.label}</Pill>;
 }
 
-export function OpportunityCard({ opportunity, compact = false }) {
+export function OpportunityCard({ opportunity, compact = false, onSaved }) {
   const { notify, role } = useApp();
+  const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (role === 'Guest') {
+      setSaved(false);
+      return () => {
+        active = false;
+      };
+    }
+
+    getTrackedItemStatus({ opportunityId: opportunity.id })
+      .then((status) => {
+        if (active) {
+          setSaved(Boolean(status && status !== 'Not interested'));
+        }
+      })
+      .catch(() => {
+        if (active) setSaved(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [opportunity.id, role]);
+
   const handleSave = async () => {
-    await placeholderSaveAction('save-to-tracker', { opportunityId: opportunity.id });
-    notify(role === 'Guest' ? 'Sign in to save this opportunity' : 'Saved to your sample tracker');
+    if (role === 'Guest') {
+      notify('Sign in to save this opportunity');
+      return;
+    }
+    setSaving(true);
+    try {
+      if (saved) {
+        await removeOpportunityFromTracker({ opportunityId: opportunity.id });
+        setSaved(false);
+        notify(`Removed "${opportunity.title}" from your tracker`);
+      } else {
+        await saveOpportunityToTracker({
+          opportunity,
+          participationStatus: 'Saved',
+        });
+        setSaved(true);
+        notify(`Saved "${opportunity.title}" to your tracker`, 'success');
+        if (onSaved) onSaved(opportunity);
+      }
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Could not update tracker', 'error');
+    } finally {
+      setSaving(false);
+    }
   };
+
   return (
     <article className={`opportunity-card ${compact ? 'opportunity-card--compact' : ''}`}>
       <div className="opportunity-card__badges">
@@ -52,7 +107,16 @@ export function OpportunityCard({ opportunity, compact = false }) {
       </div>
       <div className="opportunity-card__actions">
         <Button as={Link} to={`/opportunities/${opportunity.id}`} variant="secondary">View details <ArrowRight size={16} aria-hidden="true" /></Button>
-        <button className="icon-button" type="button" aria-label={`Save ${opportunity.title}`} onClick={handleSave}><Bookmark size={18} aria-hidden="true" /></button>
+        <button
+          className={`icon-button ${saved ? 'opportunity-card__bookmark--saved' : ''}`.trim()}
+          type="button"
+          aria-label={saved ? `Unsave ${opportunity.title}` : `Save ${opportunity.title}`}
+          aria-pressed={saved}
+          disabled={saving}
+          onClick={handleSave}
+        >
+          <Bookmark size={18} aria-hidden="true" />
+        </button>
       </div>
     </article>
   );

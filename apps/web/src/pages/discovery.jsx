@@ -1,12 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { ArrowRight, BriefcaseBusiness, CodeXml, Flag, Gift, Mic, Plus, Search, ShieldCheck } from 'lucide-react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Button, Card, Checkbox, EmptyState, ErrorState, Input, Pill, Select, Skeleton } from '../components/ui.jsx';
+import { Link, useNavigate } from 'react-router-dom';
+import { Button, Card, Checkbox, Input, Pill, Select } from '../components/ui.jsx';
 import { CategoryPill, OpportunityCard, StatTile } from '../components/domain.jsx';
 import { opportunities, pendingOpportunities } from '../lib/placeholders/mock/mockData.ts';
-import { placeholderSaveAction, placeholderSignIn, placeholderSubmitOpportunity } from '../lib/placeholders/placeholderActions.js';
-import { filterOpportunities } from '../lib/filterOpportunities.ts';
-import { opportunitySubmissionSchema } from '../lib/schemas.ts';
+import { placeholderSaveAction, placeholderSignIn } from '../lib/placeholders/placeholderActions.js';
+import { OpportunitiesDirectory } from '../features/opportunities/OpportunitiesDirectory.jsx';
+import { OpportunityDetail } from '../features/opportunities/OpportunityDetail.jsx';
+import { SubmitOpportunityForm } from '../features/opportunities/SubmitOpportunityForm.jsx';
 import { useApp } from '../contexts/AppContext.jsx';
 import './discovery.css';
 
@@ -125,112 +126,12 @@ export function HomePage() {
   );
 }
 
-function FiltersPanel({ filters, onChange, onClear }) {
-  const groups = [
-    { title: 'Domain', key: 'domainTags', options: ['Web', 'AI', 'Cybersecurity', 'Data', 'Cloud'] },
-    { title: 'Location type', key: 'locationTypes', options: ['On-Site', 'Hybrid', 'Remote'] },
-    { title: 'Cost', key: 'costTypes', options: ['Free', 'Paid'] },
-    { title: 'Difficulty', key: 'difficulties', options: ['Beginner', 'Intermediate', 'Advanced'] },
-  ];
-  const toggle = (key, value, checked) => {
-    const set = new Set(filters[key] || []);
-    checked ? set.add(value) : set.delete(value);
-    onChange({ ...filters, [key]: [...set] });
-  };
-  return (
-    <aside className="filters-panel">
-      <div className="section-row"><h2>Filters</h2><Button variant="quiet" onClick={onClear}>Clear</Button></div>
-      {groups.map((group) => (
-        <fieldset key={group.key}>
-          <legend>{group.title}</legend>
-          {group.options.map((option) => (
-            <Checkbox key={option} label={option} checked={(filters[group.key] || []).includes(option)} onChange={(event) => toggle(group.key, option, event.target.checked)} />
-          ))}
-        </fieldset>
-      ))}
-    </aside>
-  );
-}
-
 export function OpportunitiesPage() {
-  const search = new URLSearchParams(window.location.search);
-  const [query, setQuery] = useState(search.get('q') || '');
-  const [category, setCategory] = useState(search.get('category') || '');
-  const [filters, setFilters] = useState({});
-  const [showFilters, setShowFilters] = useState(false);
-  const [previewState, setPreviewState] = useState('loaded');
-  const filtered = useMemo(() => filterOpportunities(opportunities, { ...filters, query, category }), [filters, query, category]);
-  const clear = () => { setFilters({}); setCategory(''); setQuery(''); };
-
-  return (
-    <div className="page-section">
-      <PageIntro eyebrow="Directory" title="Opportunities" description="Internships, hackathons, CTFs, conferences and certifications for CS students. Only reviewed listings appear here." action={<Button as={Link} to="/submit-opportunity" variant="primary"><Plus size={17} />Submit an opportunity</Button>} />
-      <form className="directory-search" onSubmit={(event) => event.preventDefault()}>
-        <label className="sr-only" htmlFor="opportunity-search">Search by title or organizer</label>
-        <input id="opportunity-search" placeholder="Search by title or organizer" value={query} onChange={(event) => setQuery(event.target.value)} />
-        <label className="sr-only" htmlFor="opportunity-sort">Sort opportunities</label>
-        <select id="opportunity-sort" defaultValue="Closing soonest"><option>Closing soonest</option><option>Recently updated</option></select>
-        <Button type="submit" variant="primary"><Search size={17} />Search</Button>
-      </form>
-      <div className="category-chips" aria-label="Filter by category">
-        <button className={!category ? 'chip chip--active' : 'chip'} onClick={() => setCategory('')}>All</button>
-        {categoryOptions.map(({ value, label, tone }) => <button key={value} className={`chip chip--${tone} ${category === value ? 'chip--active' : ''}`} onClick={() => setCategory(category === value ? '' : value)}>{label}</button>)}
-      </div>
-      <div className="directory-layout">
-        <div className="filters-desktop"><FiltersPanel filters={filters} onChange={setFilters} onClear={clear} /></div>
-        <div className="results-column">
-          <div className="section-row"><span className="eyebrow">Showing {filtered.length} of {opportunities.length} results</span><Button variant="secondary" className="filters-toggle" aria-expanded={showFilters} onClick={() => setShowFilters(true)}>Filters</Button><span className="sample-note">Sample listings for layout only</span></div>
-          {showFilters && <div className="drawer-backdrop"><div className="drawer-panel" role="dialog" aria-modal="true" aria-label="Opportunity filters"><div className="section-row"><h2>Filters</h2><Button variant="quiet" onClick={() => setShowFilters(false)}>Close</Button></div><FiltersPanel filters={filters} onChange={setFilters} onClear={clear} /></div></div>}
-          {previewState === 'error' ? <ErrorState title="Listings could not be loaded">The sample listing service is unavailable. Try again later.</ErrorState> :
-            previewState === 'loading' ? <div className="card-grid">{[1, 2, 3].map((item) => <Card className="skeleton-card" key={item}><Skeleton /><Skeleton /><Skeleton /></Card>)}</div> :
-              previewState === 'empty' ? <EmptyState title="No opportunities match your active filters" action={<Button variant="yellow" onClick={clear}>Clear filters</Button>}>Try removing a filter or searching a shorter keyword.</EmptyState> :
-                filtered.length ? <div className="card-grid">{filtered.map((item) => <OpportunityCard key={item.id} opportunity={item} />)}</div> :
-                <EmptyState title="No opportunities match your active filters" action={<Button variant="yellow" onClick={clear}>Clear filters</Button>}>Try removing a filter or searching a shorter keyword.</EmptyState>}
-          <div className="list-state-controls" aria-label="List state previews">
-            <span className="eyebrow">State previews</span>
-            {['loaded', 'loading', 'empty', 'error'].map((state) => <button key={state} className={previewState === state ? 'state-chip state-chip--active' : 'state-chip'} onClick={() => setPreviewState(state)}>{state}</button>)}
-          </div>
-          <div className="pagination"><Button variant="secondary" disabled>Previous</Button><span className="eyebrow">Page 1 of 1 / 20 per page</span><Button variant="primary" disabled>Next</Button></div>
-        </div>
-      </div>
-    </div>
-  );
+  return <OpportunitiesDirectory />;
 }
 
 export function OpportunityDetailPage() {
-  const { id } = useParams();
-  const { notify, role } = useApp();
-  const opportunity = opportunities.find((item) => item.id === id) || opportunities[0];
-  const handleSave = async () => {
-    await placeholderSaveAction('save-to-tracker', { opportunityId: opportunity.id });
-    notify(role === 'Guest' ? 'Sign in to save this opportunity' : 'Saved to your sample tracker');
-  };
-  return (
-    <div className="page-section">
-      <PageIntro eyebrow="Opportunity details" title={opportunity.title} description={opportunity.description} action={<CategoryPill category={opportunity.category} />} />
-      <div className="detail-layout">
-        <article className="detail-reading reading-surface">
-          <span className="sample-note">Sample listing / Example organizer</span>
-          <h2>What to know</h2><p>{opportunity.description}</p>
-          <h2>Who this is for</h2><p>{opportunity.difficulty} participants interested in {opportunity.domainTag.toLowerCase()}.</p>
-          <h2>Organizer</h2><p>{opportunity.organizer}</p>
-        </article>
-        <aside className="detail-action">
-          <span className="eyebrow">Deadline</span>
-          <h2><CountdownLabel deadline={opportunity.deadline} /></h2>
-          <p>{opportunity.locationDetail} / {opportunity.locationType}</p>
-          <p>{opportunity.costType} / {opportunity.difficulty}</p>
-          <Button variant="primary" onClick={handleSave}>Save to tracker</Button>
-          <a className="official-link" href={opportunity.externalUrl} target="_blank" rel="noopener noreferrer">Check sample organizer page <ArrowRight size={16} /></a>
-        </aside>
-      </div>
-    </div>
-  );
-}
-
-function CountdownLabel({ deadline }) {
-  const days = Math.ceil((deadline.seconds * 1000 - Date.now()) / 86_400_000);
-  return days < 0 ? 'Expired' : `D-${String(days).padStart(2, '0')}`;
+  return <OpportunityDetail />;
 }
 
 const interestOptions = ['React', 'Python', 'Cybersecurity', 'Cloud', 'Data', 'AI'];
@@ -284,46 +185,7 @@ export function AuthPage({ create = false }) {
 }
 
 export function SubmitOpportunityPage() {
-  const [errors, setErrors] = useState({});
-  const [submitted, setSubmitted] = useState(false);
-  const { notify } = useApp();
-  const handleSubmit = async (event) => {
-    event.preventDefault();
-    const values = Object.fromEntries(new FormData(event.currentTarget).entries());
-    const validation = opportunitySubmissionSchema.safeParse(values);
-    if (!validation.success) {
-      setErrors(Object.fromEntries(validation.error.issues.map((issue) => [issue.path[0], issue.message])));
-      setSubmitted(false);
-      return;
-    }
-    setErrors({});
-    const result = await placeholderSubmitOpportunity(validation.data);
-    setSubmitted(true);
-    notify(`Sample submission status: ${result.status}`, 'success');
-  };
-  return (
-    <div className="page-section">
-      <PageIntro eyebrow="Organizer submission" title="Submit an opportunity" description="A reviewer checks every submission before students can discover it." />
-      <Card className="submission-card">
-        <form className="form-grid" onSubmit={handleSubmit} noValidate>
-          <Input label="Opportunity title" name="title" error={errors.title} required />
-          <Input label="Organizer" name="organizer" error={errors.organizer} required placeholder="Example Tech Club" />
-          <Select label="Category" name="category" defaultValue="" aria-invalid={Boolean(errors.category)}><option value="" disabled>Select category</option>{categoryOptions.map(({ value }) => <option key={value}>{value}</option>)}</Select>
-          {errors.category && <span className="field__error">{errors.category}</span>}
-          <Input label="Domain" name="domainTag" error={errors.domainTag} placeholder="Web, AI, Cybersecurity..." required />
-          <Select label="Location type" name="locationType" defaultValue="Remote"><option>On-Site</option><option>Hybrid</option><option>Remote</option></Select>
-          <Input label="Location detail" name="locationDetail" error={errors.locationDetail} placeholder="Penang or Online" required />
-          <Select label="Cost" name="costType" defaultValue="Free"><option>Free</option><option>Paid</option></Select>
-          <Select label="Difficulty" name="difficulty" defaultValue="Beginner"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></Select>
-          <Input label="Deadline" name="deadline" type="date" error={errors.deadline} required />
-          <Input label="Official URL" name="externalUrl" type="url" error={errors.externalUrl} placeholder="https://example.com/event" required />
-          <label className="field field--wide"><span className="field__label">Description</span><textarea className="field__control" name="description" rows="5" required aria-invalid={Boolean(errors.description)} />{errors.description && <span className="field__error">{errors.description}</span>}</label>
-          <div className="submission-status"><Pill tone={submitted ? 'lime' : 'yellow'}>{submitted ? 'pending_review' : 'Status preview: pending_review'}</Pill><p>Sample-only form. No submission leaves this browser.</p></div>
-          <Button type="submit" variant="primary">Submit for review <ArrowRight size={17} /></Button>
-        </form>
-      </Card>
-    </div>
-  );
+  return <SubmitOpportunityForm />;
 }
 
 export function ProfilePage() {

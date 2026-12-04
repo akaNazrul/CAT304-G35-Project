@@ -1,0 +1,196 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn() && request.auth.token.role == 'admin';
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function isValidCategory(value) {
+      return value in ['Internship', 'Hackathon', 'CTF', 'Conference', 'Certification'];
+    }
+
+    function isValidLocationType(value) {
+      return value in ['On-Site', 'Hybrid', 'Remote'];
+    }
+
+    function isValidCostType(value) {
+      return value in ['Free', 'Paid'];
+    }
+
+    function isValidDifficulty(value) {
+      return value in ['Beginner', 'Intermediate', 'Advanced'];
+    }
+
+    function isValidOpportunityStatus(value) {
+      return value in ['pending_review', 'draft', 'published', 'archived'];
+    }
+
+    function isValidPublicationStatus(value) {
+      return value in ['draft', 'published', 'archived'];
+    }
+
+    function isValidSourceType(value) {
+      return value in ['admin', 'organizer_submission', 'web_scraper', 'ig_ai_import'];
+    }
+
+    function isValidParticipationStatus(value) {
+      return value in ['Saved', 'Exploring', 'Planning to apply', 'Registered', 'Completed', 'Not interested'];
+    }
+
+    function isValidAuditAction(value) {
+      return value in [
+        'APPROVE_SUBMISSION',
+        'REJECT_SUBMISSION',
+        'SCRAPE_IMPORT',
+        'IG_AI_IMPORT',
+        'PUBLISH',
+        'ARCHIVE',
+        'DELETE'
+      ];
+    }
+
+    function isValidHttpUrl(value) {
+      return value is string && value.size() >= 10 && value.size() <= 500
+        && value.matches('^https?://.*');
+    }
+
+    function isValidOpportunityPayload(data) {
+      return data.keys().hasAll([
+          'title',
+          'organizer',
+          'category',
+          'domainTag',
+          'locationType',
+          'locationDetail',
+          'costType',
+          'difficulty',
+          'deadline',
+          'externalUrl',
+          'description',
+          'sourceType',
+          'status',
+          'submittedByUid',
+          'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 4 && data.title.size() <= 100
+        && data.organizer is string && data.organizer.size() >= 2 && data.organizer.size() <= 80
+        && isValidCategory(data.category)
+        && data.domainTag is string && data.domainTag.size() >= 2 && data.domainTag.size() <= 40
+        && isValidLocationType(data.locationType)
+        && data.locationDetail is string && data.locationDetail.size() >= 2 && data.locationDetail.size() <= 120
+        && isValidCostType(data.costType)
+        && isValidDifficulty(data.difficulty)
+        && data.deadline is timestamp
+        && isValidHttpUrl(data.externalUrl)
+        && data.description is string && data.description.size() >= 20 && data.description.size() <= 3000
+        && isValidSourceType(data.sourceType)
+        && isValidOpportunityStatus(data.status)
+        && data.submittedByUid is string && data.submittedByUid.size() >= 1
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid)
+        && request.resource.data.role == 'student'
+        && request.resource.data.fullName is string
+        && request.resource.data.fullName.size() >= 1
+        && request.resource.data.fullName.size() <= 100
+        && request.resource.data.email is string
+        && request.resource.data.interestTags is list
+        && request.resource.data.targetCareerSlug is string;
+      allow update: if isOwner(uid)
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.fullName is string
+        && request.resource.data.interestTags is list;
+    }
+
+    match /opportunities/{id} {
+      allow read: if resource.data.status == 'published'
+        || isAdmin()
+        || (signedIn() && resource.data.submittedByUid == request.auth.uid);
+
+      allow create: if signedIn()
+        && request.resource.data.status == 'pending_review'
+        && request.resource.data.sourceType == 'organizer_submission'
+        && request.resource.data.submittedByUid == request.auth.uid
+        && isValidOpportunityPayload(request.resource.data);
+
+      allow update: if isAdmin() && isValidOpportunityPayload(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /userTrackers/{uid}/items/{id} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && request.resource.data.opportunityId is string
+        && isValidParticipationStatus(request.resource.data.participationStatus)
+        && request.resource.data.opportunitySnapshot is map
+        && request.resource.data.personalNotes is string
+        && request.resource.data.personalNotes.size() <= 2000;
+      allow delete: if isOwner(uid);
+    }
+
+    match /userRoadmapProgress/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if isOwner(uid) && request.resource.data.completedStageIds is list;
+    }
+
+    match /careerPaths/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /learningResources/{id} {
+      allow read: if resource.data.status == 'published' || isAdmin();
+      allow write: if isAdmin()
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 2
+        && request.resource.data.title.size() <= 160
+        && request.resource.data.resourceType in ['Course', 'Certification', 'Bootcamp', 'YouTube']
+        && isValidDifficulty(request.resource.data.skillLevel)
+        && isValidHttpUrl(request.resource.data.url)
+        && isValidPublicationStatus(request.resource.data.status);
+    }
+
+    match /newsAndOss/{id} {
+      allow read: if resource.data.status == 'published' || isAdmin();
+      allow write: if isAdmin()
+        && request.resource.data.entryType in ['news', 'oss']
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 4
+        && request.resource.data.title.size() <= 160
+        && request.resource.data.summary is string
+        && request.resource.data.summary.size() >= 10
+        && request.resource.data.summary.size() <= 1500
+        && request.resource.data.techTags is list
+        && isValidHttpUrl(request.resource.data.externalUrl)
+        && isValidPublicationStatus(request.resource.data.status)
+        && request.resource.data.publishedAt is timestamp;
+    }
+
+    match /auditLogs/{id} {
+      allow read: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.adminUid == request.auth.uid
+        && request.resource.data.adminEmail is string
+        && isValidAuditAction(request.resource.data.action)
+        && request.resource.data.targetCollection is string
+        && request.resource.data.targetId is string
+        && request.resource.data.timestamp is timestamp;
+      allow update, delete: if false;
+    }
+
+    match /rateLimits/{id} {
+      allow read, write: if false;
+    }
+  }
+}

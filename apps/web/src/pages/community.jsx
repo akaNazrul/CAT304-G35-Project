@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, Bot, CodeXml, GitBranch, Newspaper, Paperclip, Play, Search, Send, ShieldCheck, Upload } from 'lucide-react';
+import { ArrowRight, Bot, GitBranch, Newspaper, Paperclip, Play, Search, Send, ShieldCheck, Upload } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button, Card, EmptyState, ErrorState, Input, Pill, Select, Skeleton } from '../components/ui.jsx';
 import { StatTile } from '../components/domain.jsx';
-import { careerPaths, newsAndOssItems, opportunities, pendingOpportunities } from '../lib/placeholders/mock/mockData.ts';
+import { ScraperImportPanel } from '../features/admin/import/ScraperImportPanel.jsx';
+import { getLocalDraftOpportunities } from '../features/opportunities/opportunityService.js';
+import { careerPaths, newsAndOssItems, opportunities } from '../lib/placeholders/mock/mockData.ts';
 import { placeholderAdminAction, placeholderAskAssistant } from '../lib/placeholders/placeholderActions.js';
 import { useApp } from '../contexts/AppContext.jsx';
 import './community.css';
@@ -141,10 +143,9 @@ const adminSections = [
 
 export function AdminPage({ section }) {
   const { notify } = useApp();
-  const [pending, setPending] = useState(pendingOpportunities);
+  const [pending, setPending] = useState(() => getLocalDraftOpportunities());
   const [caption, setCaption] = useState('');
   const [query, setQuery] = useState('');
-  const [done, setDone] = useState(false);
   const [state, setState] = useState('loaded');
 
   const runAction = async (action, data) => {
@@ -165,12 +166,6 @@ export function AdminPage({ section }) {
     }
     await runAction('parse-caption-placeholder', { caption });
     setCaption('');
-    setDone(true);
-  };
-
-  const runImport = async () => {
-    await runAction('scrape-placeholder', { source: 'example' });
-    setDone(true);
   };
 
   const contentRows = opportunities.slice(0, 4);
@@ -211,7 +206,7 @@ export function AdminPage({ section }) {
         {section === 'Import' && <section className="section-block">
           <h2>Import tools</h2>
           <div className="card-grid import-grid">
-            <Card className="import-card"><h2><CodeXml />Scrape public events</h2><p>Creates drafts from public event pages. You review each one.</p><Select label="Source" defaultValue="Example student portal"><option>Example student portal</option><option>Example CTF listing</option></Select><Button variant="primary" onClick={runImport}>Run sample import</Button>{done && <Pill tone="lime">Sample draft created</Pill>}</Card>
+            <ScraperImportPanel onImportComplete={() => setPending(getLocalDraftOpportunities())} />
             <Card className="import-card"><h2><Upload />Parse caption or flyer</h2><label className="field"><span className="field__label">Pasted caption</span><textarea className="field__control" rows="5" value={caption} onChange={(event) => setCaption(event.target.value)} placeholder="Paste clearly fake sample copy" /></label><div className="table-actions"><label className="upload-button"><Paperclip size={17} />Upload flyer<input type="file" accept="image/*" onChange={() => notify('Flyer parsing is a placeholder')} /></label><Button variant="primary" onClick={importDraft}>Create draft</Button></div></Card>
             <Card className="import-card"><h2><Play />YouTube importer</h2><Input label="Search tutorials" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Sample search" /><Button variant="primary" onClick={() => runAction('youtube-search-placeholder', { query })}><Search size={16} />Search</Button><div className="video-result"><span className="video-thumb" /><div><strong>Sample video title</strong><p>12:40 / Example channel</p></div><Button variant="lime" onClick={() => runAction('youtube-save-placeholder', { query })}>Save</Button></div></Card>
           </div>

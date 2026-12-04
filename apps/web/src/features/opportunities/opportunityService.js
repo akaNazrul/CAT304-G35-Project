@@ -1,0 +1,354 @@
+import {
+  Timestamp as FirestoreTimestamp,
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  startAfter,
+  where,
+} from 'firebase/firestore';
+import { httpsCallable } from 'firebase/functions';
+import { getFirebaseAuth, getFirebaseDb, getFirebaseFunctions, isFirebaseConfigured } from '../../lib/firebase.js';
+import { filterOpportunities } from '../../lib/filterOpportunities.ts';
+import { toTimestamp } from '../../lib/dates.ts';
+import { USE_PLACEHOLDERS } from '../../lib/placeholders/config.js';
+import {
+  opportunities as mockOpportunities,
+  pendingOpportunities as mockPendingOpportunities,
+} from '../../lib/placeholders/mock/mockData.ts';
+
+const PAGE_SIZE = 20;
+
+let localOpportunities = [...mockOpportunities, ...mockPendingOpportunities];
+const localTrackerItems = new Map();
+
+export function resetLocalOpportunityStore() {
+  localOpportunities = [...mockOpportunities, ...mockPendingOpportunities];
+  localTrackerItems.clear();
+}
+
+export function getLocalDraftOpportunities() {
+  return localOpportunities.filter((item) => item.status === 'draft' || item.status === 'pending_review');
+}
+
+function shouldUseLiveFirebase() {
+  return !USE_PLACEHOLDERS && isFirebaseConfigured();
+}
+
+function normalizeDoc(snapshot) {
+  const data = snapshot.data();
+  return {
+    id: snapshot.id,
+    ...data,
+  };
+}
+
+export async function fetchPublishedOpportunities({
+  category = '',
+  domainTags = [],
+  locationTypes = [],
+  costTypes = [],
+  difficulties = [],
+  deadlineRange = 'all',
+  sortBy = 'deadline',
+  queryText = '',
+  pageSize = PAGE_SIZE,
+  cursor = null,
+} = {}) {
+  if (!shouldUseLiveFirebase()) {
+    const published = localOpportunities.filter((item) => item.status === 'published');
+    const filtered = filterOpportunities(published, {
+      query: queryText,
+      category,
+      domainTags,
+      locationTypes,
+      costTypes,
+      difficulties,
+      deadlineRange,
+      sortBy,
+    });
+
+    const offset = typeof cursor === 'number' ? cursor : 0;
+    const pageItems = filtered.slice(offset, offset + pageSize);
+    const nextOffset = offset + pageItems.length;
+
+    return {
+      items: pageItems,
+      nextCursor: nextOffset < filtered.length ? nextOffset : null,
+      hasMore: nextOffset < filtered.length,
+      totalCount: filtered.length,
+    };
+  }
+
+  const db = getFirebaseDb();
+  if (!db) {
+    throw new Error('Firestore is not initialized.');
+  }
+
+  const constraints = [where('status', '==', 'published')];
+
+  // Match PRD Section 10.1 starter composite indexes cleanly when single-select facets are active
+  if (category) {
+    constraints.push(where('category', '==', category));
+  } else if (domainTags.length === 1) {
+    constraints.push(where('domainTag', '==', domainTags[0]));
+  } else if (locationTypes.length === 1) {
+    constraints.push(where('locationType', '==', locationTypes[0]));
+  } else if (costTypes.length === 1) {
+    constraints.push(where('costType', '==', costTypes[0]));
+  }
+
+  constraints.push(orderBy(sortBy === 'updated' ? 'updatedAt' : 'deadline', sortBy === 'updated' ? 'desc' : 'asc'));
+
+  if (cursor) {
+    constraints.push(startAfter(cursor));
+  }
+  constraints.push(limit(pageSize));
+
+  const snapshot = await getDocs(query(collection(db, 'opportunities'), ...constraints));
+  const rawDocs = snapshot.docs.map(normalizeDoc);
+  const filtered = filterOpportunities(rawDocs, {
+    query: queryText,
+    category,
+    domainTags,
+    locationTypes,
+    costTypes,
+    difficulties,
+    deadlineRange,
+    sortBy,
+  });
+
+  const lastDoc = snapshot.docs.length === pageSize ? snapshot.docs[snapshot.docs.length - 1] : null;
+  return {
+    items: filtered,
+    nextCursor: lastDoc,
+    hasMore: Boolean(lastDoc),
+    totalCount: filtered.length,
+  };
+}
+
+export async function fetchOpportunityById(opportunityId) {
+  if (!opportunityId) return null;
+
+  if (!shouldUseLiveFirebase()) {
+    return localOpportunities.find((item) => item.id === opportunityId) || null;
+  }
+
+  const db = getFirebaseDb();
+  if (!db) return null;
+
+  const snap = await getDoc(doc(db, 'opportunities', opportunityId));
+  if (!snap.exists()) return null;
+  return normalizeDoc(snap);
+}
+
+export async function saveOpportunityToTracker({
+  uid,
+  opportunity,
+  participationStatus = 'Saved',
+}) {
+  if (!opportunity?.id) {
+    throw new Error('Opportunity is missing an id.');
+  }
+
+  const snapshotPayload = {
+    title: opportunity.title,
+    organizer: opportunity.organizer,
+    category: opportunity.category,
+    deadline: opportunity.deadline,
+    externalUrl: opportunity.externalUrl,
+  };
+
+  if (!shouldUseLiveFirebase()) {
+    const key = `${uid || 'preview-user'}:${opportunity.id}`;
+    const existing = localTrackerItems.get(key);
+    const entry = {
+      opportunityId: opportunity.id,
+      opportunitySnapshot: snapshotPayload,
+      participationStatus,
+      reminderDate: existing?.reminderDate ?? null,
+      personalNotes: existing?.personalNotes ?? '',
+      updatedAt: toTimestamp(new Date()),
+    };
+    localTrackerItems.set(key, entry);
+    return { saved: true, item: entry };
+  }
+
+  const auth = getFirebaseAuth();
+  const db = getFirebaseDb();
+  const effectiveUid = uid || auth?.currentUser?.uid;
+  if (!effectiveUid || !db) {
+    throw new Error('Sign in is required to save opportunities.');
+  }
+
+  const itemRef = doc(db, 'userTrackers', effectiveUid, 'items', opportunity.id);
+  const existing = await getDoc(itemRef);
+  const existingData = existing.exists() ? existing.data() : {};
+
+  await setDoc(
+    itemRef,
+    {
+      opportunityId: opportunity.id,
+      opportunitySnapshot: snapshotPayload,
+      participationStatus,
+      reminderDate: existingData.reminderDate ?? null,
+      personalNotes: existingData.personalNotes ?? '',
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true },
+  );
+
+  return { saved: true, participationStatus };
+}
+
+export async function getTrackedItemStatus({ uid, opportunityId }) {
+  if (!opportunityId) return null;
+
+  if (!shouldUseLiveFirebase()) {
+    const key = `${uid || 'preview-user'}:${opportunityId}`;
+    return localTrackerItems.get(key)?.participationStatus || null;
+  }
+
+  const auth = getFirebaseAuth();
+  const db = getFirebaseDb();
+  const effectiveUid = uid || auth?.currentUser?.uid;
+  if (!effectiveUid || !db) return null;
+
+  const itemRef = doc(db, 'userTrackers', effectiveUid, 'items', opportunityId);
+  const snap = await getDoc(itemRef);
+  return snap.exists() ? snap.data().participationStatus || null : null;
+}
+
+export async function removeOpportunityFromTracker({ uid, opportunityId }) {
+  if (!opportunityId) {
+    throw new Error('Opportunity is missing an id.');
+  }
+
+  if (!shouldUseLiveFirebase()) {
+    const key = `${uid || 'preview-user'}:${opportunityId}`;
+    localTrackerItems.delete(key);
+    return { removed: true };
+  }
+
+  const auth = getFirebaseAuth();
+  const db = getFirebaseDb();
+  const effectiveUid = uid || auth?.currentUser?.uid;
+  if (!effectiveUid || !db) {
+    throw new Error('Sign in is required to update your tracker.');
+  }
+
+  await deleteDoc(doc(db, 'userTrackers', effectiveUid, 'items', opportunityId));
+  return { removed: true };
+}
+
+export async function submitOpportunity({ uid, values }) {
+  const deadlineDate = new Date(`${values.deadline}T23:59:00`);
+  if (Number.isNaN(deadlineDate.getTime())) {
+    throw new Error('Choose a valid deadline date.');
+  }
+
+  if (!shouldUseLiveFirebase()) {
+    const id = `submission-${Date.now()}`;
+    const record = {
+      id,
+      title: values.title.trim(),
+      organizer: values.organizer.trim(),
+      category: values.category,
+      domainTag: values.domainTag.trim(),
+      locationType: values.locationType,
+      locationDetail: values.locationDetail.trim(),
+      costType: values.costType,
+      difficulty: values.difficulty,
+      deadline: toTimestamp(deadlineDate),
+      externalUrl: values.externalUrl.trim(),
+      description: values.description.trim(),
+      sourceType: 'organizer_submission',
+      status: 'pending_review',
+      submittedByUid: uid || 'preview-student',
+      updatedAt: toTimestamp(new Date()),
+    };
+    localOpportunities = [record, ...localOpportunities];
+    return { id, status: 'pending_review', record };
+  }
+
+  const auth = getFirebaseAuth();
+  const db = getFirebaseDb();
+  const effectiveUid = uid || auth?.currentUser?.uid;
+  if (!effectiveUid || !db) {
+    throw new Error('Sign in is required to submit an opportunity.');
+  }
+
+  const docRef = await addDoc(collection(db, 'opportunities'), {
+    title: values.title.trim(),
+    organizer: values.organizer.trim(),
+    category: values.category,
+    domainTag: values.domainTag.trim(),
+    locationType: values.locationType,
+    locationDetail: values.locationDetail.trim(),
+    costType: values.costType,
+    difficulty: values.difficulty,
+    deadline: FirestoreTimestamp.fromDate(deadlineDate),
+    externalUrl: values.externalUrl.trim(),
+    description: values.description.trim(),
+    sourceType: 'organizer_submission',
+    status: 'pending_review',
+    submittedByUid: effectiveUid,
+    updatedAt: serverTimestamp(),
+  });
+
+  return { id: docRef.id, status: 'pending_review' };
+}
+
+export async function triggerScrapePublicEvents(source) {
+  if (source !== 'uninet' && source !== 'ctftime') {
+    throw new Error('Unsupported scrape source.');
+  }
+
+  if (!shouldUseLiveFirebase()) {
+    const sampleUrl =
+      source === 'uninet'
+        ? 'https://uninet.my/events/sample-usm-hack'
+        : 'https://ctftime.org/event/999999';
+    const alreadyExists = localOpportunities.some((item) => item.externalUrl === sampleUrl);
+    if (alreadyExists) {
+      return { created: 0, skipped: 1, mode: 'preview' };
+    }
+
+    const previewDraft = {
+      id: `scrape-${source}-${Date.now()}`,
+      title: source === 'uninet' ? 'UniNET Sample Campus Hackathon' : 'CTFtime Sample Cyber Challenge',
+      organizer: source === 'uninet' ? 'UniNET MY' : 'CTFtime Listed Team',
+      category: source === 'uninet' ? 'Hackathon' : 'CTF',
+      domainTag: source === 'uninet' ? 'Web' : 'Cybersecurity',
+      locationType: source === 'uninet' ? 'On-Site' : 'Remote',
+      locationDetail: source === 'uninet' ? 'Penang, Malaysia' : 'Online',
+      costType: 'Free',
+      difficulty: source === 'uninet' ? 'Beginner' : 'Intermediate',
+      deadline: toTimestamp(new Date(Date.now() + 20 * 86_400_000)),
+      externalUrl: sampleUrl,
+      description: `Preview draft imported from ${source}. Review and verify official dates before publishing.`,
+      sourceType: 'web_scraper',
+      status: 'draft',
+      submittedByUid: 'preview-admin',
+      updatedAt: toTimestamp(new Date()),
+    };
+
+    localOpportunities = [previewDraft, ...localOpportunities];
+    return { created: 1, skipped: 0, mode: 'preview' };
+  }
+
+  const functions = getFirebaseFunctions();
+  if (!functions) {
+    throw new Error('Cloud Functions client is not initialized.');
+  }
+  const callable = httpsCallable(functions, 'scrapePublicEvents');
+  const response = await callable({ source });
+  return response.data;
+}

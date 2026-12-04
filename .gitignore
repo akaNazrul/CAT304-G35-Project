@@ -5,6 +5,8 @@ AGENTS.md
 !.env.example
 node_modules/
 apps/web/node_modules/
+functions/node_modules/
+functions/lib/
 apps/web/dist/
 apps/web/coverage/
 apps/web/playwright-report/
