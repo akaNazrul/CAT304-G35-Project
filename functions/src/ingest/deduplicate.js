@@ -1,13 +1,32 @@
+const TRACKING_QUERY_PARAMS = new Set([
+  'utm_source',
+  'utm_medium',
+  'utm_campaign',
+  'utm_term',
+  'utm_content',
+  'utm_id',
+  'ref',
+  'fbclid',
+  'gclid',
+]);
+
 export function normalizeUrlKey(rawUrl = '') {
   if (typeof rawUrl !== 'string') return '';
   const trimmed = rawUrl.trim();
   if (!trimmed) return '';
   try {
     const parsed = new URL(trimmed);
+    for (const key of [...parsed.searchParams.keys()]) {
+      if (TRACKING_QUERY_PARAMS.has(key.toLowerCase()) || key.toLowerCase().startsWith('utm_')) {
+        parsed.searchParams.delete(key);
+      }
+    }
+    parsed.searchParams.sort();
     const pathname = parsed.pathname.replace(/\/+$/, '');
-    return `${parsed.protocol}//${parsed.host.toLowerCase()}${pathname}${parsed.search}`;
+    const queryString = parsed.searchParams.toString();
+    return `${parsed.protocol}//${parsed.host.toLowerCase()}${pathname}${queryString ? `?${queryString}` : ''}`;
   } catch {
-    return trimmed.toLowerCase().replace(/\/+$/, '');
+    return trimmed.toLowerCase().split('#')[0].replace(/\/+$/, '');
   }
 }
 

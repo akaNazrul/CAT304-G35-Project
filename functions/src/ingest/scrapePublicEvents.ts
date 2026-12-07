@@ -60,9 +60,11 @@ export async function runScrapeImport(
   );
 
   const createdIds: string[] = [];
-  if (unique.length > 0) {
+  const BATCH_CHUNK_SIZE = 400;
+  for (let offset = 0; offset < unique.length; offset += BATCH_CHUNK_SIZE) {
+    const slice = unique.slice(offset, offset + BATCH_CHUNK_SIZE);
     const batch = deps.db.batch();
-    for (const candidate of unique) {
+    for (const candidate of slice) {
       const ref = deps.db.collection('opportunities').doc();
       createdIds.push(ref.id);
       batch.set(ref, {

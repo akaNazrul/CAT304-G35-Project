@@ -1,7 +1,17 @@
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Timestamp } from 'firebase-admin/firestore';
 import { describe, expect, it } from 'vitest';
-import { scrapePublicEventsInputSchema, scrapedOpportunitySchema } from '../shared/validate.js';
+import {
+  DOMAIN_TAGS,
+  OPPORTUNITY_CATEGORIES,
+  scrapePublicEventsInputSchema,
+  scrapedOpportunitySchema,
+} from '../shared/validate.js';
 import { runScrapeImport } from './scrapePublicEvents.js';
+
+const here = dirname(fileURLToPath(import.meta.url));
 
 function createMockFirestore(initialOpportunities: Record<string, unknown>[] = []) {
   const opportunitiesDocs = initialOpportunities.map((data, index) => ({
@@ -143,5 +153,56 @@ describe('scrapePublicEvents & schemas', () => {
       description: 'Description that is long enough to pass length check.',
     });
     expect(invalid.success).toBe(false);
+  });
+
+  it('validates all 25 seed opportunities across all 5 categories and 5 domain tags with zero emojis', () => {
+    const seedPath = resolve(here, '../../../scripts/seed/opportunities.json');
+    const rawItems = JSON.parse(readFileSync(seedPath, 'utf8')) as Array<Record<string, string>>;
+
+    expect(rawItems).toHaveLength(25);
+
+    const seenCategories = new Set<string>();
+    const seenDomains = new Set<string>();
+
+    for (const item of rawItems) {
+      const deadlineDate = new Date(item.deadline);
+      expect(Number.isNaN(deadlineDate.getTime())).toBe(false);
+
+      const parsed = scrapedOpportunitySchema.safeParse({
+        ...item,
+        deadlineDate,
+      });
+      expect(parsed.success, `Failed validation for: ${item.title}`).toBe(true);
+      expect(item.sourceType).toBe('web_scraper');
+      expect(item.status).toBe('draft');
+      expect(/\p{Extended_Pictographic}/u.test(`${item.title} ${item.description}`)).toBe(false);
+      expect(/<[^>]+>/.test(`${item.title} ${item.description}`)).toBe(false);
+
+      seenCategories.add(item.category);
+      seenDomains.add(item.domainTag);
+    }
+
+    expect([...seenCategories].sort()).toEqual([...OPPORTUNITY_CATEGORIES].sort());
+    expect([...seenDomains].sort()).toEqual([...DOMAIN_TAGS].sort());
+  });
+
+  it('validates all 12 seed newsAndOss items against Firestore rule constraints with zero emojis', () => {
+    const newsSeedPath = resolve(here, '../../../scripts/seed/newsAndOss.json');
+    const items = JSON.parse(readFileSync(newsSeedPath, 'utf8')) as Array<Record<string, unknown>>;
+
+    expect(items).toHaveLength(12);
+    for (const item of items) {
+      expect(['news', 'oss']).toContain(item.entryType);
+      expect(typeof item.title).toBe('string');
+      expect((item.title as string).length).toBeGreaterThanOrEqual(4);
+      expect((item.title as string).length).toBeLessThanOrEqual(160);
+      expect(typeof item.summary).toBe('string');
+      expect((item.summary as string).length).toBeGreaterThanOrEqual(10);
+      expect((item.summary as string).length).toBeLessThanOrEqual(1500);
+      expect(Array.isArray(item.techTags)).toBe(true);
+      expect(String(item.externalUrl)).toMatch(/^https?:\/\/.+/);
+      expect(Number.isNaN(new Date(String(item.publishedAt)).getTime())).toBe(false);
+      expect(/\p{Extended_Pictographic}/u.test(`${item.title} ${item.summary}`)).toBe(false);
+    }
   });
 });

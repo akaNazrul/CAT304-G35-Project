@@ -174,7 +174,17 @@ export function parseUninetSitemapEventUrls(xml, maxUrls = 10) {
   return entries.slice(0, maxUrls).map((entry) => entry.loc);
 }
 
-export async function fetchUninetEvents(httpClient = axios) {
+function filterActiveEvents(items, minTimestampMs) {
+  if (typeof minTimestampMs !== 'number' || Number.isNaN(minTimestampMs)) {
+    return items;
+  }
+  return items.filter(
+    (item) => item?.deadlineDate instanceof Date && item.deadlineDate.getTime() >= minTimestampMs,
+  );
+}
+
+export async function fetchUninetEvents(httpClient = axios, options = {}) {
+  const { minTimestampMs = Date.now(), requestDelayMs = 150 } = options;
   const allowed = await checkRobotsAllowed(UNINET_EVENTS_URL, httpClient);
   if (!allowed) {
     throw new Error('UniNET MY robots.txt disallows scraping /events.');
@@ -186,7 +196,10 @@ export async function fetchUninetEvents(httpClient = axios) {
   };
 
   const response = await httpClient.get(UNINET_EVENTS_URL, { timeout: 10000, headers });
-  const directCandidates = parseUninetHtml(response.data, UNINET_EVENTS_URL);
+  const directCandidates = filterActiveEvents(
+    parseUninetHtml(response.data, UNINET_EVENTS_URL),
+    minTimestampMs,
+  );
   if (directCandidates.length > 0) {
     return directCandidates;
   }
@@ -196,11 +209,15 @@ export async function fetchUninetEvents(httpClient = axios) {
   const eventUrls = parseUninetSitemapEventUrls(sitemapRes.data, 10);
   const collected = [];
 
-  for (const eventUrl of eventUrls) {
+  for (let index = 0; index < eventUrls.length; index += 1) {
+    const eventUrl = eventUrls[index];
+    if (index > 0 && requestDelayMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, requestDelayMs));
+    }
     try {
       const pageRes = await httpClient.get(eventUrl, { timeout: 10000, headers });
       const parsed = parseUninetHtml(pageRes.data, eventUrl);
-      collected.push(...parsed);
+      collected.push(...filterActiveEvents(parsed, minTimestampMs));
     } catch {
       // Isolate individual event page failures
     }

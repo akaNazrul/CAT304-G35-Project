@@ -12,6 +12,7 @@ import {
   serverTimestamp,
   setDoc,
   startAfter,
+  updateDoc,
   where,
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
@@ -20,17 +21,31 @@ import { filterOpportunities } from '../../lib/filterOpportunities.ts';
 import { toTimestamp } from '../../lib/dates.ts';
 import { USE_PLACEHOLDERS } from '../../lib/placeholders/config.js';
 import {
+  archivedOpportunities as mockArchivedOpportunities,
+  draftOpportunities as mockDraftOpportunities,
+  initialAuditLogs as mockInitialAuditLogs,
   opportunities as mockOpportunities,
   pendingOpportunities as mockPendingOpportunities,
 } from '../../lib/placeholders/mock/mockData.ts';
 
 const PAGE_SIZE = 20;
 
-let localOpportunities = [...mockOpportunities, ...mockPendingOpportunities];
+function buildInitialOpportunities() {
+  return [
+    ...mockOpportunities,
+    ...mockPendingOpportunities,
+    ...mockDraftOpportunities,
+    ...mockArchivedOpportunities,
+  ];
+}
+
+let localOpportunities = buildInitialOpportunities();
+let localAuditLogs = [...mockInitialAuditLogs];
 const localTrackerItems = new Map();
 
 export function resetLocalOpportunityStore() {
-  localOpportunities = [...mockOpportunities, ...mockPendingOpportunities];
+  localOpportunities = buildInitialOpportunities();
+  localAuditLogs = [...mockInitialAuditLogs];
   localTrackerItems.clear();
 }
 
@@ -341,6 +356,18 @@ export async function triggerScrapePublicEvents(source) {
     };
 
     localOpportunities = [previewDraft, ...localOpportunities];
+    localAuditLogs = [
+      {
+        id: `audit-scrape-${Date.now()}`,
+        adminUid: 'preview-admin',
+        adminEmail: 'admin@cs.usm.my',
+        action: 'SCRAPE_IMPORT',
+        targetCollection: 'opportunities',
+        targetId: previewDraft.id,
+        timestamp: toTimestamp(new Date()),
+      },
+      ...localAuditLogs,
+    ];
     return { created: 1, skipped: 0, mode: 'preview' };
   }
 
@@ -351,4 +378,449 @@ export async function triggerScrapePublicEvents(source) {
   const callable = httpsCallable(functions, 'scrapePublicEvents');
   const response = await callable({ source });
   return response.data;
+}
+
+function cleanUntrustedClientText(raw = '', maxLen = 300) {
+  const plain = String(raw)
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\p{Extended_Pictographic}|\uFE0F|\u200D/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!plain) return '';
+  return plain.length > maxLen ? `${plain.slice(0, maxLen - 3).trim()}...` : plain;
+}
+
+function inferPreviewFieldsFromCaption(caption = '', flyerName = '') {
+  const clean = cleanUntrustedClientText(caption, 2500);
+  const lower = `${clean} ${flyerName}`.toLowerCase();
+
+  const rawFirstSegment = clean.split(/[.!?\n]/)[0]?.trim() || '';
+  const flyerBase = cleanUntrustedClientText(flyerName.replace(/\.[a-z0-9]+$/i, '').replace(/[-_]+/g, ' '), 100);
+  const candidateTitle = rawFirstSegment.length >= 4 ? rawFirstSegment : flyerBase;
+  const title = cleanUntrustedClientText(candidateTitle || 'Imported Student Tech Event', 100);
+
+  const category = /\b(ctf|capture the flag)\b/.test(lower)
+    ? 'CTF'
+    : /\b(intern|internship|trainee)\b/.test(lower)
+      ? 'Internship'
+      : /\b(cert|certification|voucher|exam)\b/.test(lower)
+        ? 'Certification'
+        : /\b(conference|summit|talk|workshop|meetup|colloquium)\b/.test(lower)
+          ? 'Conference'
+          : 'Hackathon';
+
+  const domainTag = /\b(ctf|cyber|security|infosec|forensic)\b/.test(lower)
+    ? 'Cybersecurity'
+    : /\b(ai|artificial intelligence|ml|machine learning|llm)\b/.test(lower)
+      ? 'AI'
+      : /\b(data|analytics|sql|datathon)\b/.test(lower)
+        ? 'Data'
+        : /\b(cloud|aws|gcp|azure|kubernetes|devops)\b/.test(lower)
+          ? 'Cloud'
+          : 'Web';
+
+  const locationType = /\bhybrid\b/.test(lower)
+    ? 'Hybrid'
+    : /\b(online|remote|virtual|discord|zoom)\b/.test(lower)
+      ? 'Remote'
+      : 'On-Site';
+
+  const locationDetail = /\b(usm|penang|george town)\b/.test(lower)
+    ? 'Penang, Malaysia'
+    : /\b(kuala lumpur|klcc|cyberjaya|selangor)\b/.test(lower)
+      ? 'Kuala Lumpur, Malaysia'
+      : locationType === 'Remote'
+        ? 'Online'
+        : 'Malaysia';
+
+  const costType = /\b(paid|ticket|rm\s*[1-9]|fee)\b/.test(lower) && !/\bfree\b/.test(lower)
+    ? 'Paid'
+    : 'Free';
+
+  const difficulty = /\b(advanced|expert)\b/.test(lower)
+    ? 'Advanced'
+    : /\b(intermediate)\b/.test(lower)
+      ? 'Intermediate'
+      : 'Beginner';
+
+  const urlMatch = caption.match(/https?:\/\/[^\s<>")]+/i);
+  const externalUrl = urlMatch ? urlMatch[0] : 'https://uninet.my/events';
+
+  const organizer = /\busm\b/.test(lower)
+    ? 'USM Student Chapter'
+    : /\bgdg\b/.test(lower)
+      ? 'GDG Malaysia'
+      : 'Student Club Organizer';
+
+  const description =
+    clean.length >= 20
+      ? clean
+      : `${title} imported via admin AI caption/flyer tool. Verify official deadline and URL before publishing.`;
+
+  return {
+    title,
+    organizer,
+    category,
+    domainTag,
+    locationType,
+    locationDetail,
+    costType,
+    difficulty,
+    deadline: toTimestamp(new Date(Date.now() + 21 * 86_400_000)),
+    externalUrl,
+    description,
+    sourceType: 'ig_ai_import',
+    status: 'draft',
+  };
+}
+
+export async function triggerParseEventFlyerOrCaption({ caption, imageBase64, flyerName = '' } = {}) {
+  const trimmedCaption = typeof caption === 'string' ? caption.trim() : '';
+  if (!trimmedCaption && !imageBase64) {
+    throw new Error('Provide an Instagram caption or flyer image.');
+  }
+
+  if (!shouldUseLiveFirebase()) {
+    const draftId = `ig-draft-${Date.now()}`;
+    const fields = inferPreviewFieldsFromCaption(trimmedCaption, flyerName);
+    const nowTs = toTimestamp(new Date());
+    const draftRecord = {
+      id: draftId,
+      ...fields,
+      submittedByUid: 'preview-admin',
+      updatedAt: nowTs,
+    };
+    localOpportunities = [draftRecord, ...localOpportunities];
+    localAuditLogs = [
+      {
+        id: `audit-ig-${Date.now()}`,
+        adminUid: 'preview-admin',
+        adminEmail: 'admin@cs.usm.my',
+        action: 'IG_AI_IMPORT',
+        targetCollection: 'opportunities',
+        targetId: draftId,
+        timestamp: nowTs,
+      },
+      ...localAuditLogs,
+    ];
+    return { draftId, fields };
+  }
+
+  const functions = getFirebaseFunctions();
+  if (!functions) {
+    throw new Error('Cloud Functions client is not initialized.');
+  }
+  const callable = httpsCallable(functions, 'parseEventFlyerOrCaption');
+  const response = await callable({
+    caption: trimmedCaption || undefined,
+    imageBase64: imageBase64 || undefined,
+  });
+  return response.data;
+}
+
+export async function updateOpportunityDetails({ opportunityId, values }) {
+  if (!opportunityId) {
+    throw new Error('Opportunity ID is required.');
+  }
+  const deadlineDate =
+    values.deadline instanceof Date ? values.deadline : new Date(`${values.deadline}T23:59:00`);
+  if (Number.isNaN(deadlineDate.getTime())) {
+    throw new Error('Choose a valid deadline date.');
+  }
+
+  const normalizedPatch = {
+    title: cleanUntrustedClientText(values.title, 100),
+    organizer: cleanUntrustedClientText(values.organizer, 80),
+    category: values.category,
+    domainTag: cleanUntrustedClientText(values.domainTag, 40),
+    locationType: values.locationType,
+    locationDetail: cleanUntrustedClientText(values.locationDetail, 120),
+    costType: values.costType,
+    difficulty: values.difficulty,
+    externalUrl: String(values.externalUrl || '').trim(),
+    description: cleanUntrustedClientText(values.description, 3000),
+  };
+
+  if (normalizedPatch.title.length < 4) {
+    throw new Error('Title must be at least 4 characters.');
+  }
+  if (normalizedPatch.description.length < 20) {
+    throw new Error('Description must be at least 20 characters.');
+  }
+  if (!/^https?:\/\/.+/i.test(normalizedPatch.externalUrl)) {
+    throw new Error('External URL must start with http:// or https://.');
+  }
+
+  if (!shouldUseLiveFirebase()) {
+    const nowTs = toTimestamp(new Date());
+    let updatedItem = null;
+    localOpportunities = localOpportunities.map((item) => {
+      if (item.id !== opportunityId) return item;
+      updatedItem = {
+        ...item,
+        ...normalizedPatch,
+        deadline: toTimestamp(deadlineDate),
+        updatedAt: nowTs,
+      };
+      return updatedItem;
+    });
+    if (!updatedItem) {
+      throw new Error(`Opportunity ${opportunityId} not found.`);
+    }
+    return updatedItem;
+  }
+
+  const db = getFirebaseDb();
+  if (!db || !getFirebaseAuth()?.currentUser) {
+    throw new Error('Admin sign-in is required to edit opportunities.');
+  }
+
+  await updateDoc(doc(db, 'opportunities', opportunityId), {
+    ...normalizedPatch,
+    deadline: FirestoreTimestamp.fromDate(deadlineDate),
+    updatedAt: serverTimestamp(),
+  });
+
+  return { id: opportunityId, ...normalizedPatch };
+}
+
+function summarizeStatusCounts(items = []) {
+  return items.reduce(
+    (acc, item) => {
+      if (item.status === 'pending_review') acc.pending_review += 1;
+      else if (item.status === 'draft') acc.draft += 1;
+      else if (item.status === 'published') acc.published += 1;
+      else if (item.status === 'archived') acc.archived += 1;
+      return acc;
+    },
+    { pending_review: 0, draft: 0, published: 0, archived: 0 },
+  );
+}
+
+function resolveAdminIdentity(adminUid, adminEmail) {
+  const auth = getFirebaseAuth();
+  const currentUser = auth?.currentUser;
+  return {
+    uid: adminUid || currentUser?.uid || 'preview-admin',
+    email: adminEmail || currentUser?.email || 'admin@cs.usm.my',
+  };
+}
+
+async function appendAuditLog(db, { adminUid, adminEmail, action, targetCollection, targetId }) {
+  await addDoc(collection(db, 'auditLogs'), {
+    adminUid,
+    adminEmail,
+    action,
+    targetCollection,
+    targetId,
+    timestamp: serverTimestamp(),
+  });
+}
+
+export async function fetchAdminOpportunities() {
+  if (!shouldUseLiveFirebase()) {
+    const sorted = [...localOpportunities].sort(
+      (a, b) => (b.updatedAt?.seconds || 0) - (a.updatedAt?.seconds || 0),
+    );
+    return {
+      items: sorted,
+      counts: summarizeStatusCounts(sorted),
+    };
+  }
+
+  const db = getFirebaseDb();
+  if (!db) {
+    throw new Error('Firestore is not initialized.');
+  }
+
+  const snapshot = await getDocs(
+    query(collection(db, 'opportunities'), orderBy('updatedAt', 'desc'), limit(100)),
+  );
+  const items = snapshot.docs.map(normalizeDoc);
+  return {
+    items,
+    counts: summarizeStatusCounts(items),
+  };
+}
+
+export async function fetchAuditLogs({ maxItems = 50 } = {}) {
+  if (!shouldUseLiveFirebase()) {
+    return [...localAuditLogs]
+      .sort((a, b) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0))
+      .slice(0, maxItems);
+  }
+
+  const db = getFirebaseDb();
+  if (!db) {
+    throw new Error('Firestore is not initialized.');
+  }
+
+  const snapshot = await getDocs(
+    query(collection(db, 'auditLogs'), orderBy('timestamp', 'desc'), limit(maxItems)),
+  );
+  return snapshot.docs.map(normalizeDoc);
+}
+
+export async function moderateSubmission({ opportunityId, decision, adminUid, adminEmail }) {
+  if (!opportunityId) {
+    throw new Error('Opportunity ID is required.');
+  }
+  if (decision !== 'approve' && decision !== 'reject') {
+    throw new Error('Decision must be "approve" or "reject".');
+  }
+
+  const nextStatus = decision === 'approve' ? 'published' : 'archived';
+  const auditAction = decision === 'approve' ? 'APPROVE_SUBMISSION' : 'REJECT_SUBMISSION';
+  const admin = resolveAdminIdentity(adminUid, adminEmail);
+
+  if (!shouldUseLiveFirebase()) {
+    const nowTs = toTimestamp(new Date());
+    let found = false;
+    localOpportunities = localOpportunities.map((item) => {
+      if (item.id !== opportunityId) return item;
+      found = true;
+      return { ...item, status: nextStatus, updatedAt: nowTs };
+    });
+    if (!found) {
+      throw new Error(`Opportunity ${opportunityId} not found.`);
+    }
+    localAuditLogs = [
+      {
+        id: `audit-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        adminUid: admin.uid,
+        adminEmail: admin.email,
+        action: auditAction,
+        targetCollection: 'opportunities',
+        targetId: opportunityId,
+        timestamp: nowTs,
+      },
+      ...localAuditLogs,
+    ];
+    return { id: opportunityId, status: nextStatus, action: auditAction };
+  }
+
+  const db = getFirebaseDb();
+  if (!db || !getFirebaseAuth()?.currentUser) {
+    throw new Error('Admin sign-in is required to moderate submissions.');
+  }
+
+  await updateDoc(doc(db, 'opportunities', opportunityId), {
+    status: nextStatus,
+    updatedAt: serverTimestamp(),
+  });
+  await appendAuditLog(db, {
+    adminUid: admin.uid,
+    adminEmail: admin.email,
+    action: auditAction,
+    targetCollection: 'opportunities',
+    targetId: opportunityId,
+  });
+
+  return { id: opportunityId, status: nextStatus, action: auditAction };
+}
+
+export async function transitionOpportunityStatus({
+  opportunityId,
+  nextStatus,
+  adminUid,
+  adminEmail,
+}) {
+  if (!opportunityId) {
+    throw new Error('Opportunity ID is required.');
+  }
+  if (nextStatus !== 'published' && nextStatus !== 'archived') {
+    throw new Error('Unsupported status transition. Expected "published" or "archived".');
+  }
+
+  const auditAction = nextStatus === 'published' ? 'PUBLISH' : 'ARCHIVE';
+  const admin = resolveAdminIdentity(adminUid, adminEmail);
+
+  if (!shouldUseLiveFirebase()) {
+    const nowTs = toTimestamp(new Date());
+    let found = false;
+    localOpportunities = localOpportunities.map((item) => {
+      if (item.id !== opportunityId) return item;
+      found = true;
+      return { ...item, status: nextStatus, updatedAt: nowTs };
+    });
+    if (!found) {
+      throw new Error(`Opportunity ${opportunityId} not found.`);
+    }
+    localAuditLogs = [
+      {
+        id: `audit-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        adminUid: admin.uid,
+        adminEmail: admin.email,
+        action: auditAction,
+        targetCollection: 'opportunities',
+        targetId: opportunityId,
+        timestamp: nowTs,
+      },
+      ...localAuditLogs,
+    ];
+    return { id: opportunityId, status: nextStatus, action: auditAction };
+  }
+
+  const db = getFirebaseDb();
+  if (!db || !getFirebaseAuth()?.currentUser) {
+    throw new Error('Admin sign-in is required to update opportunity status.');
+  }
+
+  await updateDoc(doc(db, 'opportunities', opportunityId), {
+    status: nextStatus,
+    updatedAt: serverTimestamp(),
+  });
+  await appendAuditLog(db, {
+    adminUid: admin.uid,
+    adminEmail: admin.email,
+    action: auditAction,
+    targetCollection: 'opportunities',
+    targetId: opportunityId,
+  });
+
+  return { id: opportunityId, status: nextStatus, action: auditAction };
+}
+
+export async function deleteOpportunityRecord({ opportunityId, adminUid, adminEmail }) {
+  if (!opportunityId) {
+    throw new Error('Opportunity ID is required.');
+  }
+  const admin = resolveAdminIdentity(adminUid, adminEmail);
+
+  if (!shouldUseLiveFirebase()) {
+    const beforeCount = localOpportunities.length;
+    localOpportunities = localOpportunities.filter((item) => item.id !== opportunityId);
+    if (localOpportunities.length === beforeCount) {
+      throw new Error(`Opportunity ${opportunityId} not found.`);
+    }
+    localAuditLogs = [
+      {
+        id: `audit-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        adminUid: admin.uid,
+        adminEmail: admin.email,
+        action: 'DELETE',
+        targetCollection: 'opportunities',
+        targetId: opportunityId,
+        timestamp: toTimestamp(new Date()),
+      },
+      ...localAuditLogs,
+    ];
+    return { id: opportunityId, deleted: true, action: 'DELETE' };
+  }
+
+  const db = getFirebaseDb();
+  if (!db || !getFirebaseAuth()?.currentUser) {
+    throw new Error('Admin sign-in is required to delete opportunities.');
+  }
+
+  await deleteDoc(doc(db, 'opportunities', opportunityId));
+  await appendAuditLog(db, {
+    adminUid: admin.uid,
+    adminEmail: admin.email,
+    action: 'DELETE',
+    targetCollection: 'opportunities',
+    targetId: opportunityId,
+  });
+
+  return { id: opportunityId, deleted: true, action: 'DELETE' };
 }

@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { filterDuplicateOpportunities } from './deduplicate.js';
+import { filterDuplicateOpportunities, normalizeUrlKey } from './deduplicate.js';
 import { isPathAllowedByRobots } from './parsers/robotsCheck.js';
 
 describe('deduplicate', () => {
+  it('strips UTM, fbclid, gclid, and hash fragments while keeping real query parameters', () => {
+    expect(
+      normalizeUrlKey('https://UniNet.my/events/campus-hack/?utm_source=ig&fbclid=abc123#register'),
+    ).toBe('https://uninet.my/events/campus-hack');
+    expect(
+      normalizeUrlKey('https://example.org/jobs?id=42&utm_medium=social&track=cloud'),
+    ).toBe('https://example.org/jobs?id=42&track=cloud');
+  });
+
   it('skips records matching existing externalUrl or title+organizer and intra-batch duplicates', () => {
     const existing = [
       {

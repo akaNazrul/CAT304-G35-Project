@@ -1,11 +1,22 @@
-import { useMemo, useState } from 'react';
-import { ArrowRight, Bot, GitBranch, Newspaper, Paperclip, Play, Search, Send, ShieldCheck, Upload } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ArrowRight, Bot, Pencil, Play, RefreshCw, Search, Send, ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button, Card, EmptyState, ErrorState, Input, Pill, Select, Skeleton } from '../components/ui.jsx';
 import { StatTile } from '../components/domain.jsx';
+import { CaptionFlyerImportPanel } from '../features/admin/import/CaptionFlyerImportPanel.jsx';
 import { ScraperImportPanel } from '../features/admin/import/ScraperImportPanel.jsx';
-import { getLocalDraftOpportunities } from '../features/opportunities/opportunityService.js';
-import { careerPaths, newsAndOssItems, opportunities } from '../lib/placeholders/mock/mockData.ts';
+import { OpportunityEditModal } from '../features/admin/OpportunityEditModal.jsx';
+import { NewsOssDirectory } from '../features/news-oss/NewsOssDirectory.jsx';
+import {
+  deleteOpportunityRecord,
+  fetchAdminOpportunities,
+  fetchAuditLogs,
+  moderateSubmission,
+  transitionOpportunityStatus,
+  updateOpportunityDetails,
+} from '../features/opportunities/opportunityService.js';
+import { careerPaths } from '../lib/placeholders/mock/mockData.ts';
+import { OPPORTUNITY_CATEGORIES } from '../types/schema.ts';
 import { placeholderAdminAction, placeholderAskAssistant } from '../lib/placeholders/placeholderActions.js';
 import { useApp } from '../contexts/AppContext.jsx';
 import './community.css';
@@ -76,60 +87,8 @@ export function AssistantPage() {
   );
 }
 
-function NewsCard({ item }) {
-  const isOss = item.entryType === 'oss';
-  return (
-    <article className="news-card">
-      <div className="section-row"><Pill tone={isOss ? 'teal' : item.techTags[0] === 'AI' ? 'lime' : 'coral'}>{isOss ? item.repoLanguage : item.techTags[0]}</Pill><span className="eyebrow">{new Date(item.publishedAt.seconds * 1000).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</span></div>
-      {isOss && item.difficultyTag && <Pill tone="lime">{item.difficultyTag}</Pill>}
-      <h2>{item.title}</h2><p>{item.summary}</p>
-      <a className="nb-button nb-button--secondary" href={item.externalUrl} target="_blank" rel="noopener noreferrer">{isOss ? 'Open repository' : 'Read at source'} <ArrowRight size={16} /></a>
-    </article>
-  );
-}
-
 export function NewsPage() {
-  const [query, setQuery] = useState('');
-  const [language, setLanguage] = useState('');
-  const [activeTag, setActiveTag] = useState('All');
-  const [listState, setListState] = useState('loaded');
-  const items = useMemo(() => newsAndOssItems.filter((item) => {
-    const textMatches = `${item.title} ${item.summary}`.toLowerCase().includes(query.toLowerCase());
-    const languageMatches = !language || item.repoLanguage === language;
-    const tagMatches = activeTag === 'All' || item.techTags.includes(activeTag);
-    return textMatches && languageMatches && tagMatches;
-  }), [query, language, activeTag]);
-  const news = items.filter((item) => item.entryType === 'news');
-  const oss = items.filter((item) => item.entryType === 'oss');
-
-  return (
-    <div className="page-section">
-      <div className="page-heading"><div className="page-heading__copy"><span className="eyebrow">Module 2 / News and open source</span><h1>Keep up. Start contributing.</h1><p>Short AI and CS news, plus beginner-friendly repositories to build your portfolio.</p></div></div>
-      <form className="news-search" onSubmit={(event) => event.preventDefault()}>
-        <label className="sr-only" htmlFor="news-search">Search news or repositories</label><input id="news-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search news or repositories" />
-        <Select label="Repository language" value={language} onChange={(event) => setLanguage(event.target.value)}><option value="">All languages</option>{['Python', 'TypeScript', 'Go'].map((value) => <option key={value}>{value}</option>)}</Select>
-        <Button type="submit" variant="primary"><Search size={17} />Search</Button>
-      </form>
-      <div className="news-columns">
-        <section className="section-block">
-          <div className="section-row"><h2><Newspaper size={23} />Tech news</h2><span className="sample-note">Sample</span></div>
-          <div className="news-tags">{['All', 'AI', 'Security', 'Cloud', 'Web'].map((tag) => <button key={tag} className={tag === activeTag ? 'chip chip--active' : 'chip'} onClick={() => setActiveTag(tag)}>{tag}</button>)}</div>
-          {listState === 'error' ? <ErrorState title="News unavailable">Sample news items could not be loaded.</ErrorState> :
-            listState === 'loading' ? <Card className="skeleton-card"><Skeleton /><Skeleton /><Skeleton /></Card> :
-              news.length && listState !== 'empty' ? news.map((item) => <NewsCard item={item} key={item.title} />) : <EmptyState title="No news items match">Clear search or choose a different topic.</EmptyState>}
-        </section>
-        <section className="section-block">
-          <div className="section-row"><h2><GitBranch size={23} />Beginner open source</h2><span className="sample-note">Sample</span></div>
-          <div className="news-tags"><Pill tone="teal">Good First Issue</Pill><Pill>Docs</Pill><Pill>Tests</Pill></div>
-          {listState === 'error' ? <ErrorState title="Repositories unavailable">Sample repositories could not be loaded.</ErrorState> :
-            listState === 'loading' ? <Card className="skeleton-card"><Skeleton /><Skeleton /><Skeleton /></Card> :
-              oss.length && listState !== 'empty' ? oss.map((item) => <NewsCard item={item} key={item.title} />) : <EmptyState title="No repositories match">Change the selected language or clear search.</EmptyState>}
-        </section>
-      </div>
-      <div className="list-state-controls"><span className="eyebrow">List state preview</span>{['loaded', 'loading', 'empty', 'error'].map((value) => <button key={value} className={listState === value ? 'state-chip state-chip--active' : 'state-chip'} onClick={() => setListState(value)}>{value}</button>)}</div>
-      <div className="sample-note">Every item above is fictional placeholder content.</div>
-    </div>
-  );
+  return <NewsOssDirectory />;
 }
 
 const adminSections = [
@@ -141,34 +100,177 @@ const adminSections = [
   { to: '/admin/audit', label: 'Audit log' },
 ];
 
+const CONTENT_STATUS_FILTERS = [
+  { id: 'all', label: 'All' },
+  { id: 'draft', label: 'Drafts' },
+  { id: 'published', label: 'Published' },
+  { id: 'archived', label: 'Archived' },
+];
+
+const SOURCE_LABELS = {
+  admin: 'Admin',
+  organizer_submission: 'Submission',
+  web_scraper: 'Web scraper',
+  ig_ai_import: 'IG AI import',
+};
+
+function formatAuditTimestamp(timestamp) {
+  const seconds = timestamp?.seconds;
+  if (typeof seconds !== 'number') return 'Just now';
+  return new Date(seconds * 1000).toLocaleString('en-MY', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 export function AdminPage({ section }) {
   const { notify } = useApp();
-  const [pending, setPending] = useState(() => getLocalDraftOpportunities());
-  const [caption, setCaption] = useState('');
+  const [adminItems, setAdminItems] = useState([]);
+  const [counts, setCounts] = useState({
+    pending_review: 0,
+    draft: 0,
+    published: 0,
+    archived: 0,
+  });
+  const [auditEntries, setAuditEntries] = useState([]);
+  const [dataState, setDataState] = useState('loading');
+  const [dataError, setDataError] = useState('');
+  const [auditState, setAuditState] = useState('loading');
+  const [auditError, setAuditError] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [busyId, setBusyId] = useState('');
+  const [editingItem, setEditingItem] = useState(null);
   const [query, setQuery] = useState('');
-  const [state, setState] = useState('loaded');
 
-  const runAction = async (action, data) => {
+  const refreshAdminData = useCallback(async () => {
+    setDataState('loading');
+    setAuditState('loading');
+    setDataError('');
+    setAuditError('');
+
+    try {
+      const result = await fetchAdminOpportunities();
+      setAdminItems(result.items);
+      setCounts(result.counts);
+      setDataState('loaded');
+    } catch (error) {
+      setDataError(error instanceof Error ? error.message : 'Unable to load opportunities.');
+      setDataState('error');
+    }
+
+    try {
+      const logs = await fetchAuditLogs({ maxItems: 50 });
+      setAuditEntries(logs);
+      setAuditState('loaded');
+    } catch (error) {
+      setAuditError(error instanceof Error ? error.message : 'Unable to load audit logs.');
+      setAuditState('error');
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshAdminData();
+  }, [refreshAdminData]);
+
+  const pendingItems = useMemo(
+    () => adminItems.filter((item) => item.status === 'pending_review'),
+    [adminItems],
+  );
+
+  const contentRows = useMemo(() => {
+    const lifecycleItems = adminItems.filter((item) => item.status !== 'pending_review');
+    if (statusFilter === 'all') return lifecycleItems;
+    return lifecycleItems.filter((item) => item.status === statusFilter);
+  }, [adminItems, statusFilter]);
+
+  const categoryBreakdown = useMemo(() => {
+    const publishedItems = adminItems.filter((item) => item.status === 'published');
+    const maxCount = Math.max(
+      1,
+      ...OPPORTUNITY_CATEGORIES.map(
+        (cat) => publishedItems.filter((item) => item.category === cat).length,
+      ),
+    );
+    return OPPORTUNITY_CATEGORIES.map((category) => {
+      const count = publishedItems.filter((item) => item.category === category).length;
+      return {
+        category,
+        count,
+        heightPercent: Math.max(18, Math.round((count / maxCount) * 100)),
+      };
+    });
+  }, [adminItems]);
+
+  const runPlaceholderAction = async (action, data) => {
     await placeholderAdminAction(action, data);
     notify(`${action} is a sample action only`, 'success');
   };
 
-  const moderate = async (item, action) => {
-    await runAction(action, { opportunityId: item.id });
-    setPending((current) => current.filter((entry) => entry.id !== item.id));
-  };
-
-  const importDraft = async (event) => {
-    event.preventDefault();
-    if (!caption.trim()) {
-      notify('Add sample caption text before creating a draft', 'error');
-      return;
+  const handleModeration = async (item, decision) => {
+    setBusyId(item.id);
+    try {
+      await moderateSubmission({ opportunityId: item.id, decision });
+      notify(
+        decision === 'approve'
+          ? `Approved and published "${item.title}".`
+          : `Rejected and archived "${item.title}".`,
+        'success',
+      );
+      await refreshAdminData();
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Moderation failed.', 'error');
+    } finally {
+      setBusyId('');
     }
-    await runAction('parse-caption-placeholder', { caption });
-    setCaption('');
   };
 
-  const contentRows = opportunities.slice(0, 4);
+  const handleLifecycleChange = async (item, nextStatus) => {
+    setBusyId(item.id);
+    try {
+      await transitionOpportunityStatus({ opportunityId: item.id, nextStatus });
+      notify(
+        nextStatus === 'published'
+          ? `Published "${item.title}".`
+          : `Archived "${item.title}".`,
+        'success',
+      );
+      await refreshAdminData();
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Status update failed.', 'error');
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const handleDelete = async (item) => {
+    setBusyId(item.id);
+    try {
+      await deleteOpportunityRecord({ opportunityId: item.id });
+      notify(`Deleted "${item.title}".`, 'info');
+      await refreshAdminData();
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Delete failed.', 'error');
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const handleSaveEditedItem = async (opportunityId, values) => {
+    await updateOpportunityDetails({ opportunityId, values });
+    notify(`Saved edits to "${values.title}".`, 'success');
+    await refreshAdminData();
+  };
+
+  const handleSaveAndPublishItem = async (opportunityId, values) => {
+    await updateOpportunityDetails({ opportunityId, values });
+    await transitionOpportunityStatus({ opportunityId, nextStatus: 'published' });
+    notify(`Updated and published "${values.title}".`, 'success');
+    await refreshAdminData();
+  };
+
   return (
     <div className="page-section admin-layout">
       <aside className="admin-sidebar">
@@ -176,63 +278,382 @@ export function AdminPage({ section }) {
         {adminSections.map((item) => <Link className={item.label === section ? 'admin-nav admin-nav--active' : 'admin-nav'} key={item.to} to={item.to}>{item.label}</Link>)}
       </aside>
       <section className="admin-main">
-        <div className="page-heading"><div className="page-heading__copy"><span className="eyebrow">Module 2 / Content management</span><h1>{section}</h1></div></div>
-        <div className="card-grid admin-stats">
-          <StatTile label="Pending" value={String(pending.length).padStart(2, '0')} tone="yellow" />
-          <StatTile label="Drafts" value="07" />
-          <StatTile label="Published" value="25" tone="lime" />
-          <StatTile label="Archived" value="03" />
+        <div className="page-heading">
+          <div className="page-heading__copy">
+            <span className="eyebrow">Module 2 / Content management</span>
+            <h1>{section}</h1>
+          </div>
+          <Button variant="secondary" onClick={refreshAdminData} disabled={dataState === 'loading'}>
+            <RefreshCw size={15} aria-hidden="true" />
+            Refresh
+          </Button>
         </div>
 
-        {section === 'Review queue' && <section className="admin-table-card">
-          <div className="section-row"><h2>Pending review</h2><span className="sample-note">Sample data</span></div>
-          {state === 'error' ? <div className="state-box state-box--error" role="alert"><h3>Queue unavailable</h3><p>Sample moderation records could not be loaded.</p></div> :
-            state === 'empty' || !pending.length ? <EmptyState title="No submissions are waiting">New submissions appear in this sample queue.</EmptyState> :
-              <div className="responsive-table"><table><thead><tr><th>Title</th><th>Submitted by</th><th>Category</th><th>Source</th><th>Actions</th></tr></thead><tbody>{pending.map((item) => <tr key={item.id}><td data-label="Title"><strong>{item.title}</strong></td><td data-label="Submitted by">club.rep@student.example</td><td data-label="Category"><CategoryBadge category={item.category} /></td><td data-label="Source">Submission</td><td data-label="Actions"><div className="table-actions"><Button variant="lime" onClick={() => moderate(item, 'approve-submission')}>Approve</Button><Button variant="coral" onClick={() => moderate(item, 'reject-submission')}>Reject</Button></div></td></tr>)}</tbody></table></div>}
-          <div className="list-state-controls"><span className="eyebrow">Queue states</span>{['loaded', 'empty', 'error'].map((value) => <button key={value} className={state === value ? 'state-chip state-chip--active' : 'state-chip'} onClick={() => setState(value)}>{value}</button>)}</div>
-          <div className="lifecycle"><span className="eyebrow">Lifecycle</span><Pill>Draft</Pill><span>to</span><Pill tone="lime">Published</Pill><span>to</span><Pill>Archived</Pill></div>
-        </section>}
+        <div className="card-grid admin-stats">
+          <StatTile label="Pending" value={String(counts.pending_review).padStart(2, '0')} tone="yellow" />
+          <StatTile label="Drafts" value={String(counts.draft).padStart(2, '0')} />
+          <StatTile label="Published" value={String(counts.published).padStart(2, '0')} tone="lime" />
+          <StatTile label="Archived" value={String(counts.archived).padStart(2, '0')} />
+        </div>
 
-        {section === 'Content' && <section className="admin-table-card">
-          <div className="section-row"><h2>Content lifecycle</h2><Pill tone="lime">Published</Pill></div>
-          {state === 'error' ? <ErrorState title="Content unavailable">Sample content could not be loaded.</ErrorState> :
-            state === 'loading' ? <Card className="skeleton-card"><Skeleton /><Skeleton /><Skeleton /></Card> :
-              state === 'empty' ? <EmptyState title="No content to review">No sample records match this view.</EmptyState> :
-                <div className="responsive-table"><table><thead><tr><th>Title</th><th>Organizer</th><th>Status</th><th>Action</th></tr></thead><tbody>{contentRows.map((item) => <tr key={item.id}><td data-label="Title">{item.title}</td><td data-label="Organizer">{item.organizer}</td><td data-label="Status">{item.status}</td><td data-label="Action"><Button variant="secondary" onClick={() => runAction('archive-content', { id: item.id })}>Archive</Button></td></tr>)}</tbody></table></div>}
-          <Button variant="primary" onClick={() => runAction('publish-content', {})}>Publish selected</Button>
-          <div className="list-state-controls">{['loaded', 'loading', 'empty', 'error'].map((value) => <button key={value} className={state === value ? 'state-chip state-chip--active' : 'state-chip'} onClick={() => setState(value)}>{value}</button>)}</div>
-        </section>}
+        {section === 'Review queue' && (
+          <section className="admin-table-card">
+            <div className="section-row">
+              <h2>Pending review</h2>
+              <Pill tone="yellow">{pendingItems.length} waiting</Pill>
+            </div>
+            {dataState === 'error' ? (
+              <ErrorState
+                title="Queue unavailable"
+                action={<Button variant="primary" onClick={refreshAdminData}>Retry</Button>}
+              >
+                {dataError || 'Moderation records could not be loaded.'}
+              </ErrorState>
+            ) : dataState === 'loading' ? (
+              <Card className="skeleton-card"><Skeleton /><Skeleton /><Skeleton /></Card>
+            ) : pendingItems.length === 0 ? (
+              <EmptyState title="No submissions are waiting">
+                New club and organizer submissions with pending_review status appear here.
+              </EmptyState>
+            ) : (
+              <div className="responsive-table">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Title</th>
+                      <th>Organizer / Submitter</th>
+                      <th>Category</th>
+                      <th>Source</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pendingItems.map((item) => (
+                      <tr key={item.id}>
+                        <td data-label="Title"><strong>{item.title}</strong></td>
+                        <td data-label="Organizer">{item.organizer} ({item.submittedByUid})</td>
+                        <td data-label="Category"><CategoryBadge category={item.category} /></td>
+                        <td data-label="Source">{SOURCE_LABELS[item.sourceType] || item.sourceType}</td>
+                        <td data-label="Actions">
+                          <div className="table-actions">
+                            <Button
+                              variant="lime"
+                              disabled={busyId === item.id}
+                              onClick={() => handleModeration(item, 'approve')}
+                            >
+                              Approve
+                            </Button>
+                            <Button
+                              variant="coral"
+                              disabled={busyId === item.id}
+                              onClick={() => handleModeration(item, 'reject')}
+                            >
+                              Reject
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <div className="lifecycle">
+              <span className="eyebrow">Lifecycle</span>
+              <Pill>Draft</Pill>
+              <span>to</span>
+              <Pill tone="lime">Published</Pill>
+              <span>to</span>
+              <Pill>Archived</Pill>
+            </div>
+          </section>
+        )}
 
-        {section === 'Import' && <section className="section-block">
-          <h2>Import tools</h2>
-          <div className="card-grid import-grid">
-            <ScraperImportPanel onImportComplete={() => setPending(getLocalDraftOpportunities())} />
-            <Card className="import-card"><h2><Upload />Parse caption or flyer</h2><label className="field"><span className="field__label">Pasted caption</span><textarea className="field__control" rows="5" value={caption} onChange={(event) => setCaption(event.target.value)} placeholder="Paste clearly fake sample copy" /></label><div className="table-actions"><label className="upload-button"><Paperclip size={17} />Upload flyer<input type="file" accept="image/*" onChange={() => notify('Flyer parsing is a placeholder')} /></label><Button variant="primary" onClick={importDraft}>Create draft</Button></div></Card>
-            <Card className="import-card"><h2><Play />YouTube importer</h2><Input label="Search tutorials" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Sample search" /><Button variant="primary" onClick={() => runAction('youtube-search-placeholder', { query })}><Search size={16} />Search</Button><div className="video-result"><span className="video-thumb" /><div><strong>Sample video title</strong><p>12:40 / Example channel</p></div><Button variant="lime" onClick={() => runAction('youtube-save-placeholder', { query })}>Save</Button></div></Card>
+        {section === 'Content' && (
+          <section className="admin-table-card">
+            <div className="section-row">
+              <h2>Content lifecycle</h2>
+              <div className="news-tags" role="group" aria-label="Filter content by status">
+                {CONTENT_STATUS_FILTERS.map((filter) => (
+                  <button
+                    key={filter.id}
+                    type="button"
+                    className={statusFilter === filter.id ? 'chip chip--active' : 'chip'}
+                    onClick={() => setStatusFilter(filter.id)}
+                  >
+                    {filter.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {dataState === 'error' ? (
+              <ErrorState
+                title="Content unavailable"
+                action={<Button variant="primary" onClick={refreshAdminData}>Retry</Button>}
+              >
+                {dataError || 'Opportunity records could not be loaded.'}
+              </ErrorState>
+            ) : dataState === 'loading' ? (
+              <Card className="skeleton-card"><Skeleton /><Skeleton /><Skeleton /></Card>
+            ) : contentRows.length === 0 ? (
+              <EmptyState title="No content in this status">
+                Switch status filters or import drafts from the Import tab.
+              </EmptyState>
+            ) : (
+              <div className="responsive-table">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Title</th>
+                      <th>Organizer</th>
+                      <th>Category</th>
+                      <th>Status</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {contentRows.map((item) => (
+                      <tr key={item.id}>
+                        <td data-label="Title"><strong>{item.title}</strong></td>
+                        <td data-label="Organizer">{item.organizer}</td>
+                        <td data-label="Category"><CategoryBadge category={item.category} /></td>
+                        <td data-label="Status"><StatusBadge status={item.status} /></td>
+                        <td data-label="Actions">
+                          <div className="table-actions">
+                            <Button
+                              variant="secondary"
+                              disabled={busyId === item.id}
+                              onClick={() => setEditingItem(item)}
+                            >
+                              <Pencil size={14} aria-hidden="true" />
+                              Edit
+                            </Button>
+                            {item.status !== 'published' && (
+                              <Button
+                                variant="lime"
+                                disabled={busyId === item.id}
+                                onClick={() => handleLifecycleChange(item, 'published')}
+                              >
+                                Publish
+                              </Button>
+                            )}
+                            {item.status !== 'archived' && (
+                              <Button
+                                variant="secondary"
+                                disabled={busyId === item.id}
+                                onClick={() => handleLifecycleChange(item, 'archived')}
+                              >
+                                Archive
+                              </Button>
+                            )}
+                            <Button
+                              variant="coral"
+                              disabled={busyId === item.id}
+                              onClick={() => handleDelete(item)}
+                            >
+                              Delete
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
+
+        {section === 'Import' && (
+          <section className="section-block">
+            <h2>Import tools</h2>
+            <div className="card-grid import-grid">
+              <ScraperImportPanel onImportComplete={refreshAdminData} />
+              <CaptionFlyerImportPanel onImportComplete={refreshAdminData} />
+              <Card className="import-card">
+                <h2><Play />YouTube importer</h2>
+                <Input
+                  label="Search tutorials"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Search CS tutorials"
+                />
+                <Button variant="primary" onClick={() => runPlaceholderAction('youtube-search-placeholder', { query })}>
+                  <Search size={16} />Search
+                </Button>
+                <div className="video-result">
+                  <span className="video-thumb" />
+                  <div>
+                    <strong>Sample video title</strong>
+                    <p>12:40 / Example channel</p>
+                  </div>
+                  <Button variant="lime" onClick={() => runPlaceholderAction('youtube-save-placeholder', { query })}>
+                    Save
+                  </Button>
+                </div>
+              </Card>
+            </div>
+          </section>
+        )}
+
+        {section === 'YouTube' && (
+          <Card className="admin-table-card youtube-admin">
+            <h2>YouTube importer</h2>
+            <p>Search verified tutorial results for the Learning Hub.</p>
+            <Input
+              label="Search tutorials"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Try a topic keyword"
+            />
+            <Button variant="primary" onClick={() => runPlaceholderAction('youtube-search-placeholder', { query })}>
+              <Search size={16} />Search
+            </Button>
+            <div className="video-result">
+              <span className="video-thumb" />
+              <div>
+                <strong>Sample tutorial result</strong>
+                <p>12:40 / Example channel</p>
+              </div>
+              <Button variant="lime" onClick={() => runPlaceholderAction('youtube-save-placeholder', { query })}>
+                Save resource
+              </Button>
+            </div>
+          </Card>
+        )}
+
+        {section === 'Analytics' && (
+          <div className="card-grid analytics-grid">
+            <StatTile
+              label="Published opportunities"
+              value={String(counts.published).padStart(2, '0')}
+              tone="lime"
+              detail="Live in discovery directory"
+            />
+            <StatTile
+              label="Drafts awaiting review"
+              value={String(counts.draft).padStart(2, '0')}
+              tone="cobalt"
+              detail="Imported from scrapers or AI"
+            />
+            <StatTile
+              label="Pending submissions"
+              value={String(counts.pending_review).padStart(2, '0')}
+              tone="yellow"
+              detail="Club and organizer queue"
+            />
+            <StatTile
+              label="Audit events logged"
+              value={String(auditEntries.length).padStart(2, '0')}
+              tone="violet"
+              detail="Immutable admin trail"
+            />
+            <Card className="chart-card">
+              <h2>Published listings by category</h2>
+              <div className="bar-chart" aria-label="Published opportunities per category">
+                {categoryBreakdown.map((entry) => (
+                  <span
+                    key={entry.category}
+                    style={{ height: `${entry.heightPercent}%` }}
+                    title={`${entry.category}: ${entry.count}`}
+                  />
+                ))}
+              </div>
+              <div className="admin-chart-legend">
+                {categoryBreakdown.map((entry) => (
+                  <Pill key={entry.category}>
+                    {entry.category}: {entry.count}
+                  </Pill>
+                ))}
+              </div>
+            </Card>
           </div>
-        </section>}
+        )}
 
-        {section === 'YouTube' && <Card className="admin-table-card youtube-admin"><h2>YouTube importer</h2><p>Search sample tutorial results. No YouTube API key or external request is used.</p><Input label="Search tutorials" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Try a sample keyword" /><Button variant="primary" onClick={() => runAction('youtube-search-placeholder', { query })}><Search size={17} />Search</Button><div className="video-result"><span className="video-thumb" /><div><strong>Sample tutorial result</strong><p>12:40 / Example channel</p></div><Button variant="lime" onClick={() => runAction('youtube-save-placeholder', { query })}>Save resource</Button></div></Card>}
+        {section === 'Audit log' && (
+          <section className="admin-table-card">
+            <div className="section-row">
+              <h2>Audit log</h2>
+              <Pill>Immutable</Pill>
+            </div>
+            {auditState === 'error' ? (
+              <ErrorState
+                title="Audit log unavailable"
+                action={<Button variant="primary" onClick={refreshAdminData}>Retry</Button>}
+              >
+                {auditError || 'Audit entries could not be loaded.'}
+              </ErrorState>
+            ) : auditState === 'loading' ? (
+              <Card className="skeleton-card"><Skeleton /><Skeleton /><Skeleton /></Card>
+            ) : auditEntries.length === 0 ? (
+              <EmptyState title="No audit entries recorded">
+                Moderation, publishing, archiving, and scrape imports are logged here automatically.
+              </EmptyState>
+            ) : (
+              <div className="responsive-table">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Admin</th>
+                      <th>Action</th>
+                      <th>Target</th>
+                      <th>When</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {auditEntries.map((entry) => (
+                      <tr key={entry.id}>
+                        <td data-label="Admin">{entry.adminEmail}</td>
+                        <td data-label="Action"><Pill tone="neutral">{entry.action}</Pill></td>
+                        <td data-label="Target">{entry.targetCollection} / {entry.targetId}</td>
+                        <td data-label="When">{formatAuditTimestamp(entry.timestamp)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
 
-        {section === 'Analytics' && <div className="card-grid analytics-grid"><StatTile label="Published opportunities" value="25" tone="lime" detail="Sample analytics" /><StatTile label="Saved this month" value="136" tone="cobalt" detail="Illustrative count" /><StatTile label="Active roadmaps" value="42" tone="violet" detail="Illustrative count" /><StatTile label="Pending review" value={String(pending.length).padStart(2, '0')} tone="yellow" detail="Sample queue" /><Card className="chart-card"><h2>Opportunity activity</h2><div className="bar-chart" aria-label="Sample weekly opportunity activity">{[40, 74, 56, 90, 62, 100, 72].map((height, index) => <span key={index} style={{ height: `${height}%` }} />)}</div><span className="sample-note">Example activity only</span></Card></div>}
-
-        {section === 'Audit log' && <section className="admin-table-card"><div className="section-row"><h2>Audit log</h2><span className="sample-note">Read only</span></div>
-          {state === 'error' ? <ErrorState title="Audit log unavailable">Sample audit entries could not be loaded.</ErrorState> :
-            state === 'loading' ? <Card className="skeleton-card"><Skeleton /><Skeleton /><Skeleton /></Card> :
-              state === 'empty' ? <EmptyState title="No audit entries">Sample admin activity will appear here.</EmptyState> :
-                <div className="responsive-table"><table><thead><tr><th>Admin</th><th>Action</th><th>Target</th><th>When</th></tr></thead><tbody>{[['admin@example.test', 'APPROVE', 'opportunities / A1', '10 min ago'], ['admin@example.test', 'SCRAPE IMPORT', 'opportunities / 3 drafts', '1 hour ago'], ['admin@example.test', 'REJECT', 'opportunities / B7', 'Yesterday'], ['admin@example.test', 'PUBLISH', 'learningResources / C2', 'Yesterday']].map((row) => <tr key={row[1]}>{row.map((cell, index) => <td data-label={['Admin', 'Action', 'Target', 'When'][index]} key={cell}>{cell}</td>)}</tr>)}</tbody></table></div>}
-          <div className="list-state-controls">{['loaded', 'loading', 'empty', 'error'].map((value) => <button key={value} className={state === value ? 'state-chip state-chip--active' : 'state-chip'} onClick={() => setState(value)}>{value}</button>)}</div>
-        </section>}
-
-        <div className="admin-placeholder-note"><ShieldCheck size={16} />All moderation and import buttons show sample-only outcomes; no backend request is made.</div>
+        {editingItem && (
+          <OpportunityEditModal
+            key={editingItem.id}
+            item={editingItem}
+            onClose={() => setEditingItem(null)}
+            onSave={handleSaveEditedItem}
+            onSaveAndPublish={handleSaveAndPublishItem}
+          />
+        )}
       </section>
     </div>
   );
 }
 
+function StatusBadge({ status }) {
+  const tone =
+    status === 'published'
+      ? 'lime'
+      : status === 'pending_review'
+        ? 'yellow'
+        : status === 'draft'
+          ? 'cobalt'
+          : 'neutral';
+  return <Pill tone={tone}>{status}</Pill>;
+}
+
 function CategoryBadge({ category }) {
-  const { category: _category } = { category };
-  return <Pill tone={category === 'Hackathon' ? 'yellow' : category === 'CTF' ? 'coral' : 'teal'}>{_category}</Pill>;
+  const tone =
+    category === 'Internship'
+      ? 'cobalt'
+      : category === 'Hackathon'
+        ? 'yellow'
+        : category === 'CTF'
+          ? 'coral'
+          : category === 'Certification'
+            ? 'violet'
+            : 'teal';
+  return <Pill tone={tone}>{category}</Pill>;
 }
 
 export function NotFoundPage() {

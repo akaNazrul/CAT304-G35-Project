@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { scrapedOpportunitySchema } from '../../shared/validate.js';
-import { parseCtftimeHtml } from './ctftimeParser.js';
+import { parseCtftimeApiJson, parseCtftimeHtml } from './ctftimeParser.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureHtml = readFileSync(resolve(here, 'fixtures/ctftime.sample.html'), 'utf8');
@@ -56,5 +56,31 @@ describe('ctftimeParser', () => {
     expect(items[0].organizer).toBe('CTFtime Community');
     expect(items[0].deadlineDate.getUTCFullYear()).toBe(2026);
     expect(scrapedOpportunitySchema.safeParse(items[0]).success).toBe(true);
+  });
+
+  it('parses CTFtime v1 public JSON API items cleanly and infers difficulty from weight', () => {
+    const apiItems = parseCtftimeApiJson([
+      {
+        title: 'DiceCTF 2027 Online Competition',
+        organizers: [{ id: 1, name: 'DiceGang' }],
+        onsite: false,
+        location: '',
+        format: 'Jeopardy',
+        weight: 68.5,
+        start: '2027-02-14T00:00:00+00:00',
+        finish: '2027-02-16T00:00:00+00:00',
+        url: 'https://ctf.dicega.ng',
+        ctftime_url: 'https://ctftime.org/event/3600/',
+        description: '48-hour global Jeopardy CTF featuring pwn, rev, web, and crypto challenges.',
+      },
+    ]);
+
+    expect(apiItems).toHaveLength(1);
+    expect(apiItems[0].organizer).toBe('DiceGang');
+    expect(apiItems[0].locationType).toBe('Remote');
+    expect(apiItems[0].locationDetail).toBe('Online');
+    expect(apiItems[0].difficulty).toBe('Advanced');
+    expect(apiItems[0].externalUrl).toBe('https://ctf.dicega.ng/');
+    expect(scrapedOpportunitySchema.safeParse(apiItems[0]).success).toBe(true);
   });
 });
