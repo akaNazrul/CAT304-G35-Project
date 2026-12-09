@@ -4,7 +4,8 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useApp } from '../contexts/AppContext.jsx';
 import { isAdmin, isSignedIn } from '../lib/placeholders/placeholderAuth.js';
 import { PREVIEW_ROLES } from '../lib/placeholders/config.js';
-import { Button } from './ui.jsx';
+import { isFirebaseConfigured } from '../lib/firebase/client.ts';
+import { Button, Skeleton } from './ui.jsx';
 
 const navItems = [
   { to: '/opportunities', label: 'Opportunities' },
@@ -17,8 +18,14 @@ const navItems = [
 
 export function Header() {
   const [open, setOpen] = useState(false);
-  const { role, changeRole, notify } = useApp();
+  const { role, previewRole, changeRole, user, userProfile, isAuthenticated, signOut } = useApp();
   const location = useLocation();
+  const accountLabel = isAuthenticated ? (userProfile?.fullName || user?.displayName || role) : role;
+
+  const handleSignOut = async () => {
+    setOpen(false);
+    await signOut();
+  };
 
   return (
     <header className="site-header">
@@ -29,18 +36,18 @@ export function Header() {
         </Link>
         <div className="site-header__actions">
           <Button as={Link} to="/submit-opportunity" variant="secondary" className="desktop-action"><Plus size={16} />Submit an event</Button>
-          {import.meta.env.DEV && (
+          {import.meta.env.DEV && !isAuthenticated && (
             <label className="role-preview">
               <span>DEV ONLY</span>
-              <select aria-label="Development role preview" value={role} onChange={(event) => changeRole(event.target.value)}>
-                {PREVIEW_ROLES.map((previewRole) => <option key={previewRole}>{previewRole}</option>)}
+              <select aria-label="Development role preview" value={previewRole} onChange={(event) => changeRole(event.target.value)}>
+                {PREVIEW_ROLES.map((item) => <option key={item}>{item}</option>)}
               </select>
             </label>
           )}
           {isSignedIn(role) ? (
             <>
-              <Button as={Link} to="/profile" variant="lime" className="desktop-action">{role}</Button>
-              <Button variant="secondary" className="desktop-action" onClick={() => notify('Sign-in is not connected yet')}>Sign out</Button>
+              <Button as={Link} to="/profile" variant="lime" className="desktop-action">{accountLabel}</Button>
+              <Button variant="secondary" className="desktop-action" onClick={handleSignOut}>Sign out</Button>
             </>
           ) : (
             <Button as={Link} to="/sign-in" variant="secondary" className="desktop-action">Sign in</Button>
@@ -58,7 +65,7 @@ export function Header() {
         ))}
         <div className="primary-nav__mobile-actions">
           <Button as={Link} to="/submit-opportunity" variant="secondary" onClick={() => setOpen(false)}>Submit an opportunity</Button>
-          {isSignedIn(role) && <Button variant="secondary" onClick={() => notify('Sign-in is not connected yet')}><LogOut size={16} />Sign out</Button>}
+          {isSignedIn(role) && <Button variant="secondary" onClick={handleSignOut}><LogOut size={16} />Sign out</Button>}
           {!isSignedIn(role) && <Button as={Link} to="/sign-in" variant="primary" onClick={() => setOpen(false)}>Sign in</Button>}
         </div>
       </nav>
@@ -115,14 +122,31 @@ export function AppShell() {
 }
 
 export function RouteGate({ admin = false, children }) {
-  const { role } = useApp();
+  const { role, authLoading } = useApp();
+  if (authLoading) {
+    return (
+      <section className="page-section gate-panel" role="status" aria-live="polite">
+        <span className="eyebrow">Session check</span>
+        <h1>Checking your account</h1>
+        <Skeleton />
+        <Skeleton />
+      </section>
+    );
+  }
+
   const allowed = admin ? isAdmin(role) : isSignedIn(role);
   if (allowed) return children;
+
+  const firebaseReady = isFirebaseConfigured();
   return (
     <section className="page-section gate-panel">
-      <span className="eyebrow">Preview access</span>
-      <h1>{admin ? 'Admin preview required' : 'Sign in to open your space'}</h1>
-      <p>Use the DEV ONLY role preview in the header to explore this sample screen. No real account is connected.</p>
+      <span className="eyebrow">{firebaseReady ? 'Account access' : 'Preview access'}</span>
+      <h1>{admin ? 'Admin access required' : 'Sign in to open your space'}</h1>
+      <p>
+        {firebaseReady
+          ? 'Sign in with an authorized account to view this page.'
+          : 'Sign in with your account or use the DEV ONLY role preview in the header to explore this screen.'}
+      </p>
       <Button as={Link} to="/sign-in" variant="primary">Open sign in</Button>
     </section>
   );

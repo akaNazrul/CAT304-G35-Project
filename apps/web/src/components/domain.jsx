@@ -1,6 +1,8 @@
 import { ArrowRight, Bookmark, Clock3, CodeXml, Flag, Gift, BriefcaseBusiness, Mic, BadgeCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getCountdown } from '../lib/countdown.ts';
+import { isFirebaseConfigured } from '../lib/firebase/client.ts';
+import { saveOpportunityToTracker } from '../lib/firebase/trackerService.ts';
 import { placeholderSaveAction } from '../lib/placeholders/placeholderActions.js';
 import { Button, Pill } from './ui.jsx';
 import { useApp } from '../contexts/AppContext.jsx';
@@ -32,12 +34,24 @@ export function CountdownBadge({ deadline }) {
   return <Pill tone={countdown.urgent ? 'coral' : 'neutral'}><Clock3 size={13} aria-hidden="true" />{countdown.label}</Pill>;
 }
 
+export async function saveOpportunityWithFallback({ user, role, opportunity, notify }) {
+  if (user && isFirebaseConfigured()) {
+    try {
+      await saveOpportunityToTracker(user.uid, opportunity);
+      notify('Saved to your tracker', 'success');
+    } catch {
+      notify('Could not save this opportunity. Try again.', 'error');
+    }
+    return;
+  }
+
+  await placeholderSaveAction('save-to-tracker', { opportunityId: opportunity.id });
+  notify(role === 'Guest' ? 'Sign in to save this opportunity' : 'Saved to your sample tracker');
+}
+
 export function OpportunityCard({ opportunity, compact = false }) {
-  const { notify, role } = useApp();
-  const handleSave = async () => {
-    await placeholderSaveAction('save-to-tracker', { opportunityId: opportunity.id });
-    notify(role === 'Guest' ? 'Sign in to save this opportunity' : 'Saved to your sample tracker');
-  };
+  const { notify, role, user } = useApp();
+  const handleSave = () => saveOpportunityWithFallback({ user, role, opportunity, notify });
   return (
     <article className={`opportunity-card ${compact ? 'opportunity-card--compact' : ''}`}>
       <div className="opportunity-card__badges">
