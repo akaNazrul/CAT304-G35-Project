@@ -1,0 +1,272 @@
+[
+  {
+    "id": "software-engineering",
+    "title": "Software Engineering",
+    "slug": "software-engineering",
+    "summary": "Backend, full-stack, and mobile foundations.",
+    "targetRoles": ["Software Engineer", "Backend Developer", "Full-Stack Developer"],
+    "recommendedCerts": ["AWS Certified Cloud Practitioner", "Oracle Certified Foundations Associate"],
+    "stages": [
+      {
+        "stageId": "software-engineering-1",
+        "stageOrder": 1,
+        "stageTitle": "Foundations",
+        "skills": ["Programming", "Git", "CLI"],
+        "projectIdea": "Build a CLI task tracker in Python or TypeScript with unit tests."
+      },
+      {
+        "stageId": "software-engineering-2",
+        "stageOrder": 2,
+        "stageTitle": "Build interfaces",
+        "skills": ["HTML", "CSS", "JavaScript", "React"],
+        "projectIdea": "Build a responsive campus club directory web app."
+      },
+      {
+        "stageId": "software-engineering-3",
+        "stageOrder": 3,
+        "stageTitle": "Data and APIs",
+        "skills": ["SQL", "HTTP", "REST", "Firestore"],
+        "projectIdea": "Create a REST API with authentication and structured validation."
+      },
+      {
+        "stageId": "software-engineering-4",
+        "stageOrder": 4,
+        "stageTitle": "Ship a project",
+        "skills": ["Testing", "CI/CD", "Deployment", "Docs"],
+        "projectIdea": "Deploy a full-stack project with automated lint and test checks."
+      },
+      {
+        "stageId": "software-engineering-5",
+        "stageOrder": 5,
+        "stageTitle": "Portfolio and interviews",
+        "skills": ["Data Structures", "System Design", "Communication"],
+        "projectIdea": "Publish two documented case studies and solve 30 core DSA problems."
+      }
+    ]
+  },
+  {
+    "id": "data-analytics",
+    "title": "Data Analytics",
+    "slug": "data-analytics",
+    "summary": "Data analysis, BI, and visualization.",
+    "targetRoles": ["Data Analyst", "BI Analyst", "Analytics Engineer"],
+    "recommendedCerts": ["Google Data Analytics Certificate", "Microsoft Power BI Data Analyst"],
+    "stages": [
+      {
+        "stageId": "data-analytics-1",
+        "stageOrder": 1,
+        "stageTitle": "Foundations",
+        "skills": ["Spreadsheets", "Statistics", "Probability"],
+        "projectIdea": "Analyse a public Malaysian open dataset in a structured workbook."
+      },
+      {
+        "stageId": "data-analytics-2",
+        "stageOrder": 2,
+        "stageTitle": "Query data",
+        "skills": ["SQL", "Joins", "Window Functions", "Data Cleaning"],
+        "projectIdea": "Write reproducible SQL queries to answer 10 business questions."
+      },
+      {
+        "stageId": "data-analytics-3",
+        "stageOrder": 3,
+        "stageTitle": "Python analysis",
+        "skills": ["Python", "Pandas", "NumPy"],
+        "projectIdea": "Build an exploratory data analysis notebook with clean helper functions."
+      },
+      {
+        "stageId": "data-analytics-4",
+        "stageOrder": 4,
+        "stageTitle": "Visualize insights",
+        "skills": ["Charts", "Dashboards", "KPI Design"],
+        "projectIdea": "Design an interactive dashboard highlighting trends and outliers."
+      },
+      {
+        "stageId": "data-analytics-5",
+        "stageOrder": 5,
+        "stageTitle": "Present a portfolio",
+        "skills": ["Storytelling", "Executive Summaries", "Portfolio"],
+        "projectIdea": "Publish three end-to-end analytics reports with clear recommendations."
+      }
+    ]
+  },
+  {
+    "id": "cybersecurity",
+    "title": "Cybersecurity",
+    "slug": "cybersecurity",
+    "summary": "Security analyst and penetration testing foundations.",
+    "targetRoles": ["Security Analyst", "SOC Analyst", "Penetration Tester"],
+    "recommendedCerts": ["CompTIA Security+", "ISC2 Certified in Cybersecurity (CC)"],
+    "stages": [
+      {
+        "stageId": "cybersecurity-1",
+        "stageOrder": 1,
+        "stageTitle": "Foundations",
+        "skills": ["Networking", "Linux CLI", "Python basics"],
+        "projectIdea": "Write a Python script that parses auth logs and flags repeated failed logins."
+      },
+      {
+        "stageId": "cybersecurity-2",
+        "stageOrder": 2,
+        "stageTitle": "Security basics",
+        "skills": ["CIA Triad", "OWASP Top 10", "Cryptography"],
+        "projectIdea": "Document common web vulnerabilities in a local lab environment."
+      },
+      {
+        "stageId": "cybersecurity-3",
+        "stageOrder": 3,
+        "stageTitle": "Hands-on practice",
+        "skills": ["CTF Skills", "Packet Analysis", "Scripting"],
+        "projectIdea": "Solve 15 beginner CTF challenges and publish clean write-ups."
+      },
+      {
+        "stageId": "cybersecurity-4",
+        "stageOrder": 4,
+        "stageTitle": "Specialise",
+        "skills": ["Blue Team", "Incident Response", "Cloud Security"],
+        "projectIdea": "Configure firewall and alert rules for a containerized demo service."
+      },
+      {
+        "stageId": "cybersecurity-5",
+        "stageOrder": 5,
+        "stageTitle": "Certify and show your work",
+        "skills": ["Portfolio", "Threat Reports", "Interview Prep"],
+        "projectIdea": "Complete ISC2 CC prep and compile a security portfolio repository."
+      }
+    ]
+  },
+  {
+    "id": "cloud-computing",
+    "title": "Cloud Computing",
+    "slug": "cloud-computing",
+    "summary": "Cloud engineer and DevOps skills.",
+    "targetRoles": ["Cloud Engineer", "DevOps Engineer", "Site Reliability Engineer"],
+    "recommendedCerts": ["AWS Certified Solutions Architect - Associate", "Google Cloud Associate Cloud Engineer"],
+    "stages": [
+      {
+        "stageId": "cloud-computing-1",
+        "stageOrder": 1,
+        "stageTitle": "Linux and networks",
+        "skills": ["Linux", "TCP/IP", "DNS", "SSH"],
+        "projectIdea": "Provision a hardened Linux VM and configure reverse-proxy routing."
+      },
+      {
+        "stageId": "cloud-computing-2",
+        "stageOrder": 2,
+        "stageTitle": "Cloud foundations",
+        "skills": ["Compute", "Storage", "IAM"],
+        "projectIdea": "Deploy a static web app with least-privilege IAM roles."
+      },
+      {
+        "stageId": "cloud-computing-3",
+        "stageOrder": 3,
+        "stageTitle": "Automate infrastructure",
+        "skills": ["Docker", "Containers", "Infrastructure as Code"],
+        "projectIdea": "Containerize a multi-service app and define its cloud resources in code."
+      },
+      {
+        "stageId": "cloud-computing-4",
+        "stageOrder": 4,
+        "stageTitle": "Observe services",
+        "skills": ["Logging", "Metrics", "Cloud Security"],
+        "projectIdea": "Add structured logs, uptime checks, and budget alerts to a live project."
+      },
+      {
+        "stageId": "cloud-computing-5",
+        "stageOrder": 5,
+        "stageTitle": "Deploy a project",
+        "skills": ["CI/CD", "Serverless", "Portfolio"],
+        "projectIdea": "Build an automated preview-and-production pipeline on GitHub Actions."
+      }
+    ]
+  },
+  {
+    "id": "front-end-development",
+    "title": "Front-End Development",
+    "slug": "front-end-development",
+    "summary": "UI engineering and accessible web products.",
+    "targetRoles": ["Front-End Engineer", "UI Engineer", "Web Developer"],
+    "recommendedCerts": ["Meta Front-End Developer Certificate", "W3C Web Accessibility Introduction"],
+    "stages": [
+      {
+        "stageId": "front-end-development-1",
+        "stageOrder": 1,
+        "stageTitle": "Web foundations",
+        "skills": ["Semantic HTML", "CSS Grid", "JavaScript"],
+        "projectIdea": "Build an accessible responsive landing page without UI frameworks."
+      },
+      {
+        "stageId": "front-end-development-2",
+        "stageOrder": 2,
+        "stageTitle": "Modern interfaces",
+        "skills": ["React", "TypeScript", "State Management"],
+        "projectIdea": "Build a filterable directory with URL query-parameter persistence."
+      },
+      {
+        "stageId": "front-end-development-3",
+        "stageOrder": 3,
+        "stageTitle": "Accessible design",
+        "skills": ["Keyboard Nav", "ARIA", "WCAG AA"],
+        "projectIdea": "Audit a web app with axe-core and fix focus, contrast, and label issues."
+      },
+      {
+        "stageId": "front-end-development-4",
+        "stageOrder": 4,
+        "stageTitle": "Test and ship",
+        "skills": ["Vitest", "Playwright", "Performance"],
+        "projectIdea": "Add component and responsive E2E tests covering 375px mobile viewports."
+      },
+      {
+        "stageId": "front-end-development-5",
+        "stageOrder": 5,
+        "stageTitle": "Portfolio",
+        "skills": ["Design Systems", "Case Studies", "Lighthouse"],
+        "projectIdea": "Publish a reusable component library and three UI engineering case studies."
+      }
+    ]
+  },
+  {
+    "id": "artificial-intelligence",
+    "title": "Artificial Intelligence",
+    "slug": "artificial-intelligence",
+    "summary": "Machine learning, data, and responsible AI.",
+    "targetRoles": ["Machine Learning Engineer", "AI Developer", "Applied Scientist"],
+    "recommendedCerts": ["DeepLearning.AI Machine Learning Specialization", "Google Cloud Generative AI Leader"],
+    "stages": [
+      {
+        "stageId": "artificial-intelligence-1",
+        "stageOrder": 1,
+        "stageTitle": "Math and Python",
+        "skills": ["Python", "Linear Algebra", "Statistics"],
+        "projectIdea": "Implement gradient descent and evaluation metrics from scratch in NumPy."
+      },
+      {
+        "stageId": "artificial-intelligence-2",
+        "stageOrder": 2,
+        "stageTitle": "Work with data",
+        "skills": ["Pandas", "Feature Engineering", "Data Quality"],
+        "projectIdea": "Clean, split, and benchmark a tabular classification dataset without leakage."
+      },
+      {
+        "stageId": "artificial-intelligence-3",
+        "stageOrder": 3,
+        "stageTitle": "Machine learning",
+        "skills": ["Scikit-learn", "PyTorch", "Evaluation"],
+        "projectIdea": "Compare baseline and tuned models with precision-recall and error analysis."
+      },
+      {
+        "stageId": "artificial-intelligence-4",
+        "stageOrder": 4,
+        "stageTitle": "Build an application",
+        "skills": ["LLM APIs", "Prompt Engineering", "Guardrails"],
+        "projectIdea": "Create a rate-limited AI study assistant with input validation and citations."
+      },
+      {
+        "stageId": "artificial-intelligence-5",
+        "stageOrder": 5,
+        "stageTitle": "Portfolio and review",
+        "skills": ["Model Cards", "Responsible AI", "Deployment"],
+        "projectIdea": "Publish model evaluation cards and deploy an inference endpoint."
+      }
+    ]
+  }
+]

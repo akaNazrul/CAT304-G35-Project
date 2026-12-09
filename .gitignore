@@ -3,9 +3,11 @@ AGENTS.md
 .env
 .env.*
 !.env.example
+.env.local
 node_modules/
 apps/web/node_modules/
 apps/web/dist/
+functions/lib/
 apps/web/coverage/
 apps/web/playwright-report/
 apps/web/test-results/

@@ -1,0 +1,74 @@
+[
+  {
+    "id": "news-01",
+    "entryType": "news",
+    "title": "Small open-weight coding models bring local autocomplete to student laptops",
+    "summary": "Recent quantized models under 4B parameters let undergraduates run offline code explanation without GPU servers.",
+    "techTags": ["AI"],
+    "repoLanguage": null,
+    "difficultyTag": null,
+    "externalUrl": "https://example.com/news/local-coding-models",
+    "status": "published",
+    "daysAgo": 1
+  },
+  {
+    "id": "news-02",
+    "entryType": "news",
+    "title": "OWASP updates top web API security checklist for modern SPAs",
+    "summary": "Key highlights include broken object-level authorization checks and rate-limiting rules for AI endpoints.",
+    "techTags": ["Security", "Web"],
+    "repoLanguage": null,
+    "difficultyTag": null,
+    "externalUrl": "https://example.com/news/owasp-api-checklist",
+    "status": "published",
+    "daysAgo": 2
+  },
+  {
+    "id": "news-03",
+    "entryType": "news",
+    "title": "Cloud cost guardrails: setting budget alerts on student side projects",
+    "summary": "A practical guide to capping serverless function concurrency and avoiding surprise cloud bills during hackathons.",
+    "techTags": ["Cloud"],
+    "repoLanguage": null,
+    "difficultyTag": null,
+    "externalUrl": "https://example.com/news/cloud-budget-alerts",
+    "status": "published",
+    "daysAgo": 4
+  },
+  {
+    "id": "oss-01",
+    "entryType": "oss",
+    "title": "my-oss-starter/campus-cli",
+    "summary": "A Python command-line utility for parsing university timetables with labelled beginner issues.",
+    "techTags": ["CLI", "AI"],
+    "repoLanguage": "Python",
+    "difficultyTag": "Good First Issue",
+    "externalUrl": "https://example.com/oss/campus-cli",
+    "status": "published",
+    "daysAgo": 2
+  },
+  {
+    "id": "oss-02",
+    "entryType": "oss",
+    "title": "my-oss-starter/accessible-ui-kit",
+    "summary": "TypeScript React component library welcoming documentation, keyboard navigation, and unit test PRs.",
+    "techTags": ["Web"],
+    "repoLanguage": "TypeScript",
+    "difficultyTag": "Good First Issue",
+    "externalUrl": "https://example.com/oss/accessible-ui-kit",
+    "status": "published",
+    "daysAgo": 3
+  },
+  {
+    "id": "oss-03",
+    "entryType": "oss",
+    "title": "my-oss-starter/log-watch-go",
+    "summary": "Lightweight Go log-triage helper looking for contributors to add sample parsers and test fixtures.",
+    "techTags": ["Security", "Cloud"],
+    "repoLanguage": "Go",
+    "difficultyTag": "Good First Issue",
+    "externalUrl": "https://example.com/oss/log-watch-go",
+    "status": "published",
+    "daysAgo": 5
+  }
+]
