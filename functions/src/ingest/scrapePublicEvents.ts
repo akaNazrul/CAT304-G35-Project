@@ -1,91 +1,124 @@
-import axios from 'axios';
-import { getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { FieldValue, Timestamp, getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
-import { recordAuditLog } from '../shared/audit.js';
-import { requireAdmin } from '../shared/auth.js';
-import { scrapePublicEventsRequestSchema } from '../shared/validate.js';
-import { parseCtftimeEvents, parseUniNetHtml, type CtftimeApiItem, type ScrapedOpportunityDraft } from './parsers.js';
+import { assertAdmin } from '../shared/auth.js';
+import { writeAuditLog } from '../shared/audit.js';
+import {
+  scrapePublicEventsInputSchema,
+  scrapedOpportunitySchema,
+  type ScrapedOpportunityCandidate,
+} from '../shared/validate.js';
+import { filterDuplicateOpportunities } from './deduplicate.js';
+import { fetchCtftimeEvents } from './parsers/ctftimeParser.js';
+import { fetchUninetEvents } from './parsers/uninetParser.js';
 
-async function fetchSourceDrafts(source: 'uninet' | 'ctftime'): Promise<ScrapedOpportunityDraft[]> {
-  if (source === 'ctftime') {
-    const startSec = Math.floor(Date.now() / 1000);
-    const finishSec = startSec + 60 * 86_400;
-    const { data } = await axios.get<CtftimeApiItem[]>(
-      `https://ctftime.org/api/v1/events/?limit=10&start=${startSec}&finish=${finishSec}`,
-      {
-        timeout: 15_000,
-        headers: { 'User-Agent': 'CS-CareerPrep/1.0 (USM Academic Project)' },
-      },
-    );
-    return parseCtftimeEvents(Array.isArray(data) ? data : []);
-  }
+export type ScrapeSource = 'uninet' | 'ctftime';
 
-  const { data: html } = await axios.get<string>('https://uninet.my', {
-    timeout: 15_000,
-    headers: { 'User-Agent': 'CS-CareerPrep/1.0 (USM Academic Project)' },
-  });
-  return parseUniNetHtml(typeof html === 'string' ? html : '');
+export interface ScrapeResult {
+  created: number;
+  skipped: number;
 }
 
-export const scrapePublicEvents = onCall({ timeoutSeconds: 45 }, async (request) => {
-  const admin = requireAdmin(request);
-  const parsed = scrapePublicEventsRequestSchema.safeParse(request.data);
-  if (!parsed.success) {
-    throw new HttpsError('invalid-argument', 'Specify source as "uninet" or "ctftime".');
-  }
+export interface ScrapeDependencies {
+  db: Firestore;
+  fetchers?: Partial<Record<ScrapeSource, () => Promise<unknown[]>>>;
+}
 
-  let drafts: ScrapedOpportunityDraft[];
+export async function runScrapeImport(
+  input: { source: ScrapeSource; adminUid: string; adminEmail: string },
+  deps: ScrapeDependencies,
+): Promise<ScrapeResult> {
+  const fetcher =
+    deps.fetchers?.[input.source] ||
+    (input.source === 'uninet' ? fetchUninetEvents : fetchCtftimeEvents);
+
+  let rawCandidates: unknown[];
   try {
-    drafts = await fetchSourceDrafts(parsed.data.source);
+    rawCandidates = await fetcher();
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unable to reach public source.';
-    throw new HttpsError('unavailable', `Scrape failed for ${parsed.data.source}: ${message}`);
+    const message = error instanceof Error ? error.message : 'Upstream event source failed.';
+    throw new HttpsError('unavailable', `Failed to scrape ${input.source}: ${message}`);
   }
 
-  const db = getFirestore();
-  let created = 0;
-  let skipped = 0;
-  const now = Timestamp.now();
+  const validCandidates: ScrapedOpportunityCandidate[] = [];
+  let invalidCount = 0;
 
-  for (const draft of drafts) {
-    const existing = await db
-      .collection('opportunities')
-      .where('externalUrl', '==', draft.externalUrl)
-      .limit(1)
-      .get();
+  for (const item of rawCandidates) {
+    const parsed = scrapedOpportunitySchema.safeParse(item);
+    if (parsed.success) {
+      validCandidates.push(parsed.data);
+    } else {
+      invalidCount += 1;
+    }
+  }
 
-    if (!existing.empty) {
-      skipped += 1;
-      continue;
+  const existingSnapshot = await deps.db.collection('opportunities').get();
+  const existingRecords = existingSnapshot.docs.map((doc) => doc.data());
+
+  const { unique, skipped: duplicateCount } = filterDuplicateOpportunities(
+    validCandidates,
+    existingRecords,
+  );
+
+  const createdIds: string[] = [];
+  const BATCH_CHUNK_SIZE = 400;
+  for (let offset = 0; offset < unique.length; offset += BATCH_CHUNK_SIZE) {
+    const slice = unique.slice(offset, offset + BATCH_CHUNK_SIZE);
+    const batch = deps.db.batch();
+    for (const candidate of slice) {
+      const ref = deps.db.collection('opportunities').doc();
+      createdIds.push(ref.id);
+      batch.set(ref, {
+        title: candidate.title,
+        organizer: candidate.organizer,
+        category: candidate.category,
+        domainTag: candidate.domainTag,
+        locationType: candidate.locationType,
+        locationDetail: candidate.locationDetail,
+        costType: candidate.costType,
+        difficulty: candidate.difficulty,
+        deadline: Timestamp.fromDate(candidate.deadlineDate),
+        externalUrl: candidate.externalUrl,
+        description: candidate.description,
+        sourceType: 'web_scraper',
+        status: 'draft',
+        submittedByUid: input.adminUid,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  }
+
+  await writeAuditLog(deps.db, {
+    adminUid: input.adminUid,
+    adminEmail: input.adminEmail,
+    action: 'SCRAPE_IMPORT',
+    targetCollection: 'opportunities',
+    targetId: createdIds.length === 1 ? createdIds[0] : `${input.source}:${createdIds.length}`,
+  });
+
+  return {
+    created: createdIds.length,
+    skipped: duplicateCount + invalidCount,
+  };
+}
+
+export const scrapePublicEvents = onCall(
+  { maxInstances: 5, timeoutSeconds: 60 },
+  async (request): Promise<ScrapeResult> => {
+    const admin = assertAdmin(request);
+
+    const parsedInput = scrapePublicEventsInputSchema.safeParse(request.data);
+    if (!parsedInput.success) {
+      throw new HttpsError('invalid-argument', 'Invalid scrape source. Expected "uninet" or "ctftime".');
     }
 
-    const ref = await db.collection('opportunities').add({
-      title: draft.title,
-      organizer: draft.organizer,
-      category: draft.category,
-      domainTag: draft.domainTag,
-      locationType: draft.locationType,
-      locationDetail: draft.locationDetail,
-      costType: draft.costType,
-      difficulty: draft.difficulty,
-      deadline: Timestamp.fromMillis(draft.deadlineMs),
-      externalUrl: draft.externalUrl,
-      description: draft.description,
-      sourceType: 'web_scraper',
-      status: 'draft',
-      submittedByUid: admin.uid,
-      updatedAt: now,
-    });
-
-    await recordAuditLog(db, {
-      adminUid: admin.uid,
-      adminEmail: admin.email,
-      action: 'SCRAPE_IMPORT',
-      targetCollection: 'opportunities',
-      targetId: ref.id,
-    });
-    created += 1;
-  }
-
-  return { created, skipped };
-});
+    return runScrapeImport(
+      {
+        source: parsedInput.data.source,
+        adminUid: admin.uid,
+        adminEmail: admin.email,
+      },
+      { db: getFirestore() },
+    );
+  },
+);

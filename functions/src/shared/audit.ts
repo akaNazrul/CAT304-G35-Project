@@ -1,15 +1,7 @@
-import { Timestamp, type Firestore } from 'firebase-admin/firestore';
+import { FieldValue, type Firestore } from 'firebase-admin/firestore';
+import type { AuditAction } from './validate.js';
 
-export type AuditAction =
-  | 'APPROVE_SUBMISSION'
-  | 'REJECT_SUBMISSION'
-  | 'SCRAPE_IMPORT'
-  | 'IG_AI_IMPORT'
-  | 'PUBLISH'
-  | 'ARCHIVE'
-  | 'DELETE';
-
-export interface AuditEntryInput {
+export interface AuditLogInput {
   adminUid: string;
   adminEmail: string;
   action: AuditAction;
@@ -17,15 +9,21 @@ export interface AuditEntryInput {
   targetId: string;
 }
 
+/** Backwards-compatible alias used by older call sites. */
+export type AuditEntryInput = AuditLogInput;
+
 /** Appends an immutable admin audit log entry to auditLogs. */
-export async function recordAuditLog(db: Firestore, entry: AuditEntryInput): Promise<string> {
-  const ref = await db.collection('auditLogs').add({
-    adminUid: entry.adminUid,
-    adminEmail: entry.adminEmail,
-    action: entry.action,
-    targetCollection: entry.targetCollection,
-    targetId: entry.targetId,
-    timestamp: Timestamp.now(),
+export async function writeAuditLog(db: Firestore, input: AuditLogInput): Promise<string> {
+  const ref = db.collection('auditLogs').doc();
+  await ref.set({
+    adminUid: input.adminUid,
+    adminEmail: input.adminEmail,
+    action: input.action,
+    targetCollection: input.targetCollection,
+    targetId: input.targetId,
+    timestamp: FieldValue.serverTimestamp(),
   });
   return ref.id;
 }
+
+export const recordAuditLog = writeAuditLog;

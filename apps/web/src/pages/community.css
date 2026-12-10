@@ -332,6 +332,7 @@
   min-height: 54px;
   border-top: 2px solid var(--color-ink);
   padding: 0.65rem;
+  overflow-wrap: anywhere;
   vertical-align: middle;
 }
 
@@ -466,6 +467,59 @@
 
 .bar-chart span:nth-child(2n) { background: var(--color-yellow); }
 .bar-chart span:nth-child(3n) { background: var(--color-teal); }
+
+.admin-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.admin-modal-backdrop {
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  background: rgb(15 15 15 / 52%);
+  padding: 1rem;
+}
+
+.admin-modal {
+  display: grid;
+  width: min(760px, 100%);
+  max-height: 90dvh;
+  overflow-y: auto;
+  border: 3px solid var(--color-ink);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-modal);
+}
+
+.admin-modal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-bottom: 2px solid var(--color-ink);
+  background: var(--color-yellow);
+  padding: 0.85rem 1rem;
+}
+
+.admin-modal__body {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem;
+}
+
+.admin-modal__footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  border-top: 2px solid var(--color-ink);
+  padding-top: 0.85rem;
+}
 
 .admin-placeholder-note {
   display: flex;

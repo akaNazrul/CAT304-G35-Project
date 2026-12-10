@@ -1,7 +1,7 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
-import { getAuth, type Auth } from 'firebase/auth';
-import { getFirestore, type Firestore } from 'firebase/firestore';
-import { getFunctions, type Functions } from 'firebase/functions';
+import { connectAuthEmulator, getAuth, type Auth } from 'firebase/auth';
+import { connectFirestoreEmulator, getFirestore, type Firestore } from 'firebase/firestore';
+import { connectFunctionsEmulator, getFunctions, type Functions } from 'firebase/functions';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -11,6 +11,17 @@ const firebaseConfig = {
   messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
 };
+
+let emulatorsConnected = false;
+
+function maybeConnectEmulators(app: FirebaseApp): void {
+  if (emulatorsConnected || import.meta.env.VITE_USE_FIREBASE_EMULATOR !== 'true') return;
+
+  connectAuthEmulator(getAuth(app), 'http://127.0.0.1:9099', { disableWarnings: true });
+  connectFirestoreEmulator(getFirestore(app), '127.0.0.1', 8080);
+  connectFunctionsEmulator(getFunctions(app), '127.0.0.1', 5001);
+  emulatorsConnected = true;
+}
 
 /** Returns true when the required Vite Firebase client environment variables are set. */
 export function isFirebaseConfigured(): boolean {
@@ -31,17 +42,23 @@ export function getFirebaseApp(): FirebaseApp | null {
 /** Returns the Firebase Auth instance when configured, or null otherwise. */
 export function getFirebaseAuth(): Auth | null {
   const app = getFirebaseApp();
-  return app ? getAuth(app) : null;
+  if (!app) return null;
+  maybeConnectEmulators(app);
+  return getAuth(app);
 }
 
 /** Returns the Cloud Firestore instance when configured, or null otherwise. */
 export function getFirebaseDb(): Firestore | null {
   const app = getFirebaseApp();
-  return app ? getFirestore(app) : null;
+  if (!app) return null;
+  maybeConnectEmulators(app);
+  return getFirestore(app);
 }
 
 /** Returns the Firebase Functions instance when configured, or null otherwise. */
 export function getFirebaseFunctions(): Functions | null {
   const app = getFirebaseApp();
-  return app ? getFunctions(app) : null;
+  if (!app) return null;
+  maybeConnectEmulators(app);
+  return getFunctions(app);
 }

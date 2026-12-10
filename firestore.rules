@@ -13,7 +13,7 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == uid;
     }
 
-    function validOpportunityCategory(value) {
+    function validCategory(value) {
       return value in ['Internship', 'Hackathon', 'CTF', 'Conference', 'Certification'];
     }
 
@@ -33,8 +33,51 @@ service cloud.firestore {
       return value in ['pending_review', 'draft', 'published', 'archived'];
     }
 
+    function validPublicationStatus(value) {
+      return value in ['draft', 'published', 'archived'];
+    }
+
+    function validSourceType(value) {
+      return value in ['admin', 'organizer_submission', 'web_scraper', 'ig_ai_import'];
+    }
+
     function validParticipationStatus(value) {
       return value in ['Saved', 'Exploring', 'Planning to apply', 'Registered', 'Completed', 'Not interested'];
+    }
+
+    function validAuditAction(value) {
+      return value in ['APPROVE_SUBMISSION', 'REJECT_SUBMISSION', 'SCRAPE_IMPORT', 'IG_AI_IMPORT', 'PUBLISH', 'ARCHIVE', 'DELETE'];
+    }
+
+    function validHttpUrl(value) {
+      return value is string && value.size() >= 10 && value.size() <= 500
+        && value.matches('^https?://.*');
+    }
+
+    function hasAllOpportunityKeys(data) {
+      return data.keys().hasAll([
+          'title', 'organizer', 'category', 'domainTag', 'locationType',
+          'locationDetail', 'costType', 'difficulty', 'deadline', 'externalUrl',
+          'description', 'sourceType', 'status', 'submittedByUid', 'updatedAt'
+        ]);
+    }
+
+    function hasValidOpportunityFields(data) {
+      return data.title is string && data.title.size() >= 4 && data.title.size() <= 120
+        && data.organizer is string && data.organizer.size() >= 2 && data.organizer.size() <= 100
+        && validCategory(data.category)
+        && data.domainTag is string && data.domainTag.size() >= 2 && data.domainTag.size() <= 40
+        && validLocationType(data.locationType)
+        && data.locationDetail is string && data.locationDetail.size() >= 2 && data.locationDetail.size() <= 120
+        && validCostType(data.costType)
+        && validDifficulty(data.difficulty)
+        && data.deadline is timestamp
+        && validHttpUrl(data.externalUrl)
+        && data.description is string && data.description.size() >= 20 && data.description.size() <= 3000
+        && validSourceType(data.sourceType)
+        && validOpportunityStatus(data.status)
+        && data.submittedByUid is string && data.submittedByUid.size() >= 1
+        && data.updatedAt is timestamp;
     }
 
     match /users/{uid} {
@@ -60,27 +103,15 @@ service cloud.firestore {
       allow read: if resource.data.status == 'published'
         || isAdmin()
         || (signedIn() && resource.data.submittedByUid == request.auth.uid);
-
       allow create: if signedIn()
         && request.resource.data.status == 'pending_review'
         && request.resource.data.sourceType == 'organizer_submission'
         && request.resource.data.submittedByUid == request.auth.uid
-        && request.resource.data.title is string
-        && request.resource.data.title.size() >= 4
-        && request.resource.data.title.size() <= 120
-        && request.resource.data.organizer is string
-        && request.resource.data.organizer.size() >= 2
-        && validOpportunityCategory(request.resource.data.category)
-        && validLocationType(request.resource.data.locationType)
-        && validCostType(request.resource.data.costType)
-        && validDifficulty(request.resource.data.difficulty)
-        && request.resource.data.externalUrl is string
-        && request.resource.data.description is string
-        && request.resource.data.description.size() >= 20;
-
+        && hasAllOpportunityKeys(request.resource.data)
+        && hasValidOpportunityFields(request.resource.data);
       allow update: if isAdmin()
-        && validOpportunityStatus(request.resource.data.status);
-
+        && hasAllOpportunityKeys(request.resource.data)
+        && hasValidOpportunityFields(request.resource.data);
       allow delete: if isAdmin();
     }
 
@@ -89,6 +120,8 @@ service cloud.firestore {
       allow create, update: if isOwner(uid)
         && request.resource.data.opportunityId is string
         && validParticipationStatus(request.resource.data.participationStatus)
+        && (!request.resource.data.keys().hasAny(['opportunitySnapshot'])
+          || request.resource.data.opportunitySnapshot is map)
         && request.resource.data.personalNotes is string
         && request.resource.data.personalNotes.size() <= 3000;
       allow delete: if isOwner(uid);
@@ -108,27 +141,41 @@ service cloud.firestore {
 
     match /learningResources/{id} {
       allow read: if resource.data.status == 'published' || isAdmin();
-      allow write: if isAdmin();
+      allow write: if isAdmin()
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 2
+        && request.resource.data.title.size() <= 160
+        && request.resource.data.resourceType in ['Course', 'Certification', 'Bootcamp', 'YouTube']
+        && validDifficulty(request.resource.data.skillLevel)
+        && validHttpUrl(request.resource.data.url)
+        && validPublicationStatus(request.resource.data.status);
     }
 
     match /newsAndOss/{id} {
       allow read: if resource.data.status == 'published' || isAdmin();
-      allow write: if isAdmin();
+      allow write: if isAdmin()
+        && request.resource.data.entryType in ['news', 'oss']
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 4
+        && request.resource.data.title.size() <= 160
+        && request.resource.data.summary is string
+        && request.resource.data.summary.size() >= 10
+        && request.resource.data.summary.size() <= 1500
+        && request.resource.data.techTags is list
+        && validHttpUrl(request.resource.data.externalUrl)
+        && validPublicationStatus(request.resource.data.status)
+        && request.resource.data.publishedAt is timestamp;
     }
 
     match /auditLogs/{id} {
       allow read: if isAdmin();
       allow create: if isAdmin()
         && request.resource.data.adminUid == request.auth.uid
-        && request.resource.data.action in [
-          'APPROVE_SUBMISSION',
-          'REJECT_SUBMISSION',
-          'SCRAPE_IMPORT',
-          'IG_AI_IMPORT',
-          'PUBLISH',
-          'ARCHIVE',
-          'DELETE'
-        ];
+        && request.resource.data.adminEmail is string
+        && validAuditAction(request.resource.data.action)
+        && request.resource.data.targetCollection is string
+        && request.resource.data.targetId is string
+        && request.resource.data.timestamp is timestamp;
       allow update, delete: if false;
     }
 

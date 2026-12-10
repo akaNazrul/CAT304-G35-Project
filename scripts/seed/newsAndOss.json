@@ -4,7 +4,9 @@
     "entryType": "news",
     "title": "Small open-weight coding models bring local autocomplete to student laptops",
     "summary": "Recent quantized models under 4B parameters let undergraduates run offline code explanation without GPU servers.",
-    "techTags": ["AI"],
+    "techTags": [
+      "AI"
+    ],
     "repoLanguage": null,
     "difficultyTag": null,
     "externalUrl": "https://example.com/news/local-coding-models",
@@ -16,7 +18,10 @@
     "entryType": "news",
     "title": "OWASP updates top web API security checklist for modern SPAs",
     "summary": "Key highlights include broken object-level authorization checks and rate-limiting rules for AI endpoints.",
-    "techTags": ["Security", "Web"],
+    "techTags": [
+      "Security",
+      "Web"
+    ],
     "repoLanguage": null,
     "difficultyTag": null,
     "externalUrl": "https://example.com/news/owasp-api-checklist",
@@ -28,7 +33,9 @@
     "entryType": "news",
     "title": "Cloud cost guardrails: setting budget alerts on student side projects",
     "summary": "A practical guide to capping serverless function concurrency and avoiding surprise cloud bills during hackathons.",
-    "techTags": ["Cloud"],
+    "techTags": [
+      "Cloud"
+    ],
     "repoLanguage": null,
     "difficultyTag": null,
     "externalUrl": "https://example.com/news/cloud-budget-alerts",
@@ -40,7 +47,10 @@
     "entryType": "oss",
     "title": "my-oss-starter/campus-cli",
     "summary": "A Python command-line utility for parsing university timetables with labelled beginner issues.",
-    "techTags": ["CLI", "AI"],
+    "techTags": [
+      "CLI",
+      "AI"
+    ],
     "repoLanguage": "Python",
     "difficultyTag": "Good First Issue",
     "externalUrl": "https://example.com/oss/campus-cli",
@@ -52,7 +62,9 @@
     "entryType": "oss",
     "title": "my-oss-starter/accessible-ui-kit",
     "summary": "TypeScript React component library welcoming documentation, keyboard navigation, and unit test PRs.",
-    "techTags": ["Web"],
+    "techTags": [
+      "Web"
+    ],
     "repoLanguage": "TypeScript",
     "difficultyTag": "Good First Issue",
     "externalUrl": "https://example.com/oss/accessible-ui-kit",
@@ -64,11 +76,175 @@
     "entryType": "oss",
     "title": "my-oss-starter/log-watch-go",
     "summary": "Lightweight Go log-triage helper looking for contributors to add sample parsers and test fixtures.",
-    "techTags": ["Security", "Cloud"],
+    "techTags": [
+      "Security",
+      "Cloud"
+    ],
     "repoLanguage": "Go",
     "difficultyTag": "Good First Issue",
     "externalUrl": "https://example.com/oss/log-watch-go",
     "status": "published",
     "daysAgo": 5
+  },
+  {
+    "entryType": "news",
+    "title": "Hyperscale Cloud Regions Expand Malaysia Engineering Demand",
+    "summary": "New AWS, Google Cloud, and Microsoft cloud region investments across Klang Valley and Johor are expanding entry-level cloud, SRE, and security engineering roles for Malaysian CS graduates.",
+    "techTags": [
+      "Cloud",
+      "Web"
+    ],
+    "repoLanguage": null,
+    "difficultyTag": null,
+    "externalUrl": "https://mdec.my/",
+    "status": "published",
+    "publishedAt": "2026-12-04T09:00:00+08:00"
+  },
+  {
+    "entryType": "news",
+    "title": "OWASP Top 10 for Large Language Model Applications Guide",
+    "summary": "Practical engineering guidance on defending AI applications against prompt injection, insecure output handling, excessive agency, and sensitive data disclosure.",
+    "techTags": [
+      "Cybersecurity",
+      "AI"
+    ],
+    "repoLanguage": null,
+    "difficultyTag": null,
+    "externalUrl": "https://owasp.org/www-project-top-10-for-large-language-model-applications/",
+    "status": "published",
+    "publishedAt": "2026-12-03T10:00:00+08:00"
+  },
+  {
+    "entryType": "news",
+    "title": "React 19 Actions and Form Handling Patterns for Student Projects",
+    "summary": "Overview of modern React 19 async transitions, accessible form actions, and progressive enhancement patterns useful for full-stack capstone and hackathon apps.",
+    "techTags": [
+      "Web"
+    ],
+    "repoLanguage": null,
+    "difficultyTag": null,
+    "externalUrl": "https://react.dev/blog",
+    "status": "published",
+    "publishedAt": "2026-12-01T14:00:00+08:00"
+  },
+  {
+    "entryType": "news",
+    "title": "CNCF Cloud Native Landscape Guide for Junior Engineers",
+    "summary": "How container runtimes, Kubernetes, Prometheus observability, and GitOps fit together when preparing for cloud computing internships and DevOps interviews.",
+    "techTags": [
+      "Cloud"
+    ],
+    "repoLanguage": null,
+    "difficultyTag": null,
+    "externalUrl": "https://landscape.cncf.io/",
+    "status": "published",
+    "publishedAt": "2026-11-29T11:00:00+08:00"
+  },
+  {
+    "entryType": "news",
+    "title": "DuckDB and Modern Local-First SQL Analytics Workflows",
+    "summary": "Why embedded analytical SQL engines are becoming standard in Python data science notebooks, ETL testing, and lightweight BI prototypes.",
+    "techTags": [
+      "Data"
+    ],
+    "repoLanguage": null,
+    "difficultyTag": null,
+    "externalUrl": "https://duckdb.org/docs/",
+    "status": "published",
+    "publishedAt": "2026-11-26T09:30:00+08:00"
+  },
+  {
+    "entryType": "news",
+    "title": "Structured Output Evaluation Techniques for Production AI Agents",
+    "summary": "Best practices for schema-constrained JSON generation, deterministic fallback validation, and latency budgets when integrating LLMs into web backends.",
+    "techTags": [
+      "AI",
+      "Web"
+    ],
+    "repoLanguage": null,
+    "difficultyTag": null,
+    "externalUrl": "https://ai.google.dev/gemini-api/docs",
+    "status": "published",
+    "publishedAt": "2026-11-22T16:00:00+08:00"
+  },
+  {
+    "entryType": "oss",
+    "title": "firstcontributions/first-contributions",
+    "summary": "Guided hands-on repository teaching CS students the fork, branch, commit, and Pull Request workflow on GitHub before tackling larger codebases.",
+    "techTags": [
+      "Web"
+    ],
+    "repoLanguage": "JavaScript",
+    "difficultyTag": "Good First Issue",
+    "externalUrl": "https://github.com/firstcontributions/first-contributions",
+    "status": "published",
+    "publishedAt": "2026-12-05T08:00:00+08:00"
+  },
+  {
+    "entryType": "oss",
+    "title": "fastapi/fastapi",
+    "summary": "High-performance Python web API framework with active beginner issues covering OpenAPI edge cases, type-hint examples, and documentation translations.",
+    "techTags": [
+      "Web",
+      "AI"
+    ],
+    "repoLanguage": "Python",
+    "difficultyTag": "Good First Issue",
+    "externalUrl": "https://github.com/fastapi/fastapi",
+    "status": "published",
+    "publishedAt": "2026-12-02T12:00:00+08:00"
+  },
+  {
+    "entryType": "oss",
+    "title": "lucide-icons/lucide",
+    "summary": "Community-maintained open-source SVG icon toolkit for React and web apps welcoming TypeScript package improvements, accessibility fixes, and docs updates.",
+    "techTags": [
+      "Web"
+    ],
+    "repoLanguage": "TypeScript",
+    "difficultyTag": "Good First Issue",
+    "externalUrl": "https://github.com/lucide-icons/lucide",
+    "status": "published",
+    "publishedAt": "2026-11-30T15:00:00+08:00"
+  },
+  {
+    "entryType": "oss",
+    "title": "kubernetes/website",
+    "summary": "Official Kubernetes documentation and tutorials repository with clearly triaged beginner issues ideal for students learning containers and cloud infrastructure.",
+    "techTags": [
+      "Cloud"
+    ],
+    "repoLanguage": "Go",
+    "difficultyTag": "Docs",
+    "externalUrl": "https://github.com/kubernetes/website",
+    "status": "published",
+    "publishedAt": "2026-11-28T10:00:00+08:00"
+  },
+  {
+    "entryType": "oss",
+    "title": "OWASP/CheatSheetSeries",
+    "summary": "Concise application security guides maintained by OWASP contributors with accessible issues for verifying secure coding examples and testing references.",
+    "techTags": [
+      "Cybersecurity",
+      "Web"
+    ],
+    "repoLanguage": "Python",
+    "difficultyTag": "Docs",
+    "externalUrl": "https://github.com/OWASP/CheatSheetSeries",
+    "status": "published",
+    "publishedAt": "2026-11-25T13:00:00+08:00"
+  },
+  {
+    "entryType": "oss",
+    "title": "pola-rs/polars",
+    "summary": "Fast DataFrame library written in Rust with Python bindings offering well-scoped unit test, expression edge-case, and docstring issues for data-focused contributors.",
+    "techTags": [
+      "Data"
+    ],
+    "repoLanguage": "Rust",
+    "difficultyTag": "Tests",
+    "externalUrl": "https://github.com/pola-rs/polars",
+    "status": "published",
+    "publishedAt": "2026-11-20T09:00:00+08:00"
   }
 ]

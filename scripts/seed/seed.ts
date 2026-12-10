@@ -1,18 +1,22 @@
-import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applicationDefault, getApps, initializeApp } from 'firebase-admin/app';
-import { getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { Timestamp, getFirestore } from 'firebase-admin/firestore';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 function initFirestore() {
   if (!getApps().length) {
     const projectId = process.env.FIREBASE_PROJECT_ID || process.env.GCLOUD_PROJECT;
-    initializeApp({
-      credential: applicationDefault(),
-      ...(projectId ? { projectId } : {}),
-    });
+    if (process.env.FIRESTORE_EMULATOR_HOST) {
+      initializeApp(projectId ? { projectId } : undefined);
+    } else {
+      initializeApp({
+        credential: applicationDefault(),
+        ...(projectId ? { projectId } : {}),
+      });
+    }
   }
   return getFirestore();
 }
@@ -22,56 +26,113 @@ function futureTimestamp(daysFromNow: number): Timestamp {
   return Timestamp.fromDate(target);
 }
 
-async function loadJson<T>(filename: string): Promise<T> {
-  const raw = await readFile(path.join(__dirname, filename), 'utf8');
+function parseTimestamp(value: string | undefined, daysFromNow: number | undefined, label: string): Timestamp {
+  if (typeof daysFromNow === 'number') {
+    return futureTimestamp(daysFromNow);
+  }
+  const parsed = value ? new Date(value) : new Date(Number.NaN);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new Error(`Invalid ${label} value: ${String(value)}`);
+  }
+  return Timestamp.fromDate(parsed);
+}
+
+function loadJson<T>(filename: string): T {
+  const raw = readFileSync(path.join(__dirname, filename), 'utf8');
   return JSON.parse(raw) as T;
 }
 
-async function seedCollection<T extends { id: string }>(
+export type SeedOpportunityRecord = {
+  id?: string;
+  daysFromNow?: number;
+  deadline?: string;
+  status?: string;
+  submittedByUid?: string;
+} & Record<string, unknown>;
+
+export type SeedNewsAndOssRecord = {
+  id?: string;
+  daysAgo?: number;
+  publishedAt?: string;
+} & Record<string, unknown>;
+
+export function loadOpportunitySeedItems(): SeedOpportunityRecord[] {
+  return loadJson<SeedOpportunityRecord[]>('opportunities.json');
+}
+
+export function loadNewsAndOssSeedItems(): SeedNewsAndOssRecord[] {
+  return loadJson<SeedNewsAndOssRecord[]>('newsAndOss.json');
+}
+
+async function seedCollection<T extends Record<string, unknown>>(
   db: FirebaseFirestore.Firestore,
   collectionName: string,
   records: T[],
+  resolveDocId: (item: T, index: number) => string,
   mapDoc: (item: T) => Record<string, unknown>,
 ) {
   const batch = db.batch();
-  for (const item of records) {
-    const ref = db.collection(collectionName).doc(item.id);
-    batch.set(ref, mapDoc(item), { merge: true });
-  }
+  records.forEach((item, index) => {
+    const ref = db.collection(collectionName).doc(resolveDocId(item, index));
+    batch.set(ref, mapDoc(item, index), { merge: true });
+  });
   await batch.commit();
   console.log(`Seeded ${records.length} documents in ${collectionName}`);
 }
 
 async function main() {
+  const publishAll = process.argv.includes('--publish-all');
+  const asDraft = process.argv.includes('--as-draft');
   const db = initFirestore();
 
-  const careerPaths = await loadJson<Array<{ id: string } & Record<string, unknown>>>('careerPaths.json');
-  await seedCollection(db, 'careerPaths', careerPaths, ({ id: _id, ...rest }) => rest);
+  const careerPaths = loadJson<Array<{ id: string } & Record<string, unknown>>>('careerPaths.json');
+  await seedCollection(db, 'careerPaths', careerPaths, (item) => item.id, ({ id: _id, ...rest }) => rest);
 
-  const opportunities = await loadJson<
-    Array<{ id: string; daysFromNow: number } & Record<string, unknown>>
-  >('opportunities.json');
-  await seedCollection(db, 'opportunities', opportunities, ({ id: _id, daysFromNow, ...rest }) => ({
-    ...rest,
-    deadline: futureTimestamp(daysFromNow),
-    updatedAt: Timestamp.now(),
-  }));
-
-  const resources = await loadJson<Array<{ id: string } & Record<string, unknown>>>('learningResources.json');
-  await seedCollection(db, 'learningResources', resources, ({ id: _id, ...rest }) => rest);
-
-  const newsItems = await loadJson<Array<{ id: string; daysAgo: number } & Record<string, unknown>>>(
-    'newsAndOss.json',
+  const opportunities = loadOpportunitySeedItems();
+  await seedCollection(
+    db,
+    'opportunities',
+    opportunities,
+    (item, index) => item.id ?? `seed-opp-${String(index + 1).padStart(2, '0')}`,
+    (item) => {
+      const { id: _id, daysFromNow, deadline, ...rest } = item;
+      return {
+        ...rest,
+        status: asDraft ? 'draft' : publishAll ? 'published' : item.status,
+        submittedByUid: item.submittedByUid ?? 'system-seeder',
+        deadline: parseTimestamp(deadline, daysFromNow, 'opportunity deadline'),
+        updatedAt: Timestamp.now(),
+      };
+    },
   );
-  await seedCollection(db, 'newsAndOss', newsItems, ({ id: _id, daysAgo, ...rest }) => ({
-    ...rest,
-    publishedAt: futureTimestamp(-daysAgo),
-  }));
+
+  const resources = loadJson<Array<{ id: string } & Record<string, unknown>>>('learningResources.json');
+  await seedCollection(db, 'learningResources', resources, (item) => item.id, ({ id: _id, ...rest }) => rest);
+
+  const newsItems = loadNewsAndOssSeedItems();
+  await seedCollection(
+    db,
+    'newsAndOss',
+    newsItems,
+    (item, index) => item.id ?? `seed-news-oss-${String(index + 1).padStart(2, '0')}`,
+    (item) => {
+      const { id: _id, daysAgo, publishedAt, ...rest } = item;
+      return {
+        ...rest,
+        publishedAt: parseTimestamp(publishedAt, typeof daysAgo === 'number' ? -daysAgo : undefined, 'news publishedAt'),
+      };
+    },
+  );
 
   console.log('Database seeding complete.');
 }
 
-main().catch((error) => {
-  console.error('Seed failed:', error);
-  process.exit(1);
-});
+const isDirectExecution =
+  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+
+if (isDirectExecution) {
+  main().catch((error) => {
+    console.error('Seed failed:', error);
+    process.exit(1);
+  });
+}

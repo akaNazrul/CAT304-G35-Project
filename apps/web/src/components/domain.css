@@ -73,6 +73,10 @@
   cursor: pointer;
 }
 
+.icon-button.opportunity-card__bookmark--saved {
+  background: var(--color-lime);
+}
+
 .stat-tile {
   display: grid;
   min-height: 110px;
