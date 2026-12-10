@@ -6,6 +6,7 @@ import { CategoryPill, CountdownBadge, StatTile } from '../components/domain.jsx
 import { getCountdown } from '../lib/countdown.ts';
 import { fromTimestamp } from '../lib/dates.ts';
 import { isFirebaseConfigured } from '../lib/firebase/client.ts';
+import { USE_PLACEHOLDERS } from '../lib/placeholders/config.js';
 import { mapAuthError, updateUserProfile } from '../lib/firebase/authService.ts';
 import {
   fetchCareerPathBySlug,
@@ -226,7 +227,8 @@ export function TrackerPage() {
 
 export function PathwaysPage() {
   const { notify, user, userProfile, setUserProfile } = useApp();
-  const firebaseReady = isFirebaseConfigured();
+  // Mirror the service layer: demo data while USE_PLACEHOLDERS is on, live data otherwise.
+  const firebaseReady = isFirebaseConfigured() && !USE_PLACEHOLDERS;
   const [paths, setPaths] = useState(() => (firebaseReady ? [] : mockCareerPaths));
   const [listState, setListState] = useState(firebaseReady ? 'loading' : 'loaded');
   const [target, setTarget] = useState(userProfile?.targetCareerSlug || 'cybersecurity');
@@ -358,7 +360,7 @@ function CareerPathOverview({ path, completedIds, onToggleStage }) {
 export function PathwayDetailPage() {
   const { slug } = useParams();
   const { user, notify } = useApp();
-  const firebaseReady = isFirebaseConfigured();
+  const firebaseReady = isFirebaseConfigured() && !USE_PLACEHOLDERS;
   const [path, setPath] = useState(() =>
     firebaseReady ? null : mockCareerPaths.find((item) => item.slug === slug) || null,
   );
@@ -426,7 +428,7 @@ export function PathwayDetailPage() {
 }
 
 export function LearningPage() {
-  const firebaseReady = isFirebaseConfigured();
+  const firebaseReady = isFirebaseConfigured() && !USE_PLACEHOLDERS;
   const [track, setTrack] = useState('');
   const [type, setType] = useState('');
   const [cost, setCost] = useState('');

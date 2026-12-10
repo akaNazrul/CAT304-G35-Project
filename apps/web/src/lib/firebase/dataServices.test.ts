@@ -34,7 +34,10 @@ const firestoreMocks = vi.hoisted(() => ({
 vi.mock('firebase/firestore', () => firestoreMocks);
 vi.mock('./client.ts', () => ({
   getFirebaseDb: () => mockDb,
+  isFirebaseConfigured: () => true,
 }));
+// These tests exercise the live Firestore code paths, so placeholder mode is off.
+vi.mock('../placeholders/config.js', () => ({ USE_PLACEHOLDERS: false }));
 
 import { moderateOpportunity } from './adminService.ts';
 import { fetchCareerPaths, fetchRoadmapProgress, saveRoadmapProgress } from './contentService.ts';

@@ -9,6 +9,7 @@ import { placeholderSubmitOpportunity, placeholderSignIn, placeholderSaveAction 
 import { filterOpportunities } from '../lib/filterOpportunities.ts';
 import { createAccountSchema, opportunitySubmissionSchema, profileUpdateSchema, signInSchema } from '../lib/schemas.ts';
 import { isFirebaseConfigured } from '../lib/firebase/client.ts';
+import { USE_PLACEHOLDERS } from '../lib/placeholders/config.js';
 import {
   createAccountWithEmail,
   mapAuthError,
@@ -54,7 +55,9 @@ export function HomePage() {
   const [category, setCategory] = useState('');
   const navigate = useNavigate();
   const { role, user, userProfile } = useApp();
-  const firebaseReady = isFirebaseConfigured();
+  // Demo data is served while USE_PLACEHOLDERS is on, so gate the data UI on the
+  // same flag the service layer uses rather than on Firebase config alone.
+  const firebaseReady = isFirebaseConfigured() && !USE_PLACEHOLDERS;
   const [closingSoon, setClosingSoon] = useState(() =>
     firebaseReady ? [] : opportunities.filter((item) => item.id !== 'sample-perks').slice(0, 3),
   );
@@ -258,7 +261,7 @@ function FiltersPanel({ filters, onChange, onClear }) {
 
 export function OpportunitiesPage() {
   const search = new URLSearchParams(window.location.search);
-  const firebaseReady = isFirebaseConfigured();
+  const firebaseReady = isFirebaseConfigured() && !USE_PLACEHOLDERS;
   const [query, setQuery] = useState(search.get('q') || '');
   const [debouncedQuery, setDebouncedQuery] = useState(search.get('q') || '');
   const [category, setCategory] = useState(search.get('category') || '');
@@ -366,7 +369,7 @@ export function OpportunitiesPage() {
 export function OpportunityDetailPage() {
   const { id } = useParams();
   const { notify, role, user } = useApp();
-  const firebaseReady = isFirebaseConfigured();
+  const firebaseReady = isFirebaseConfigured() && !USE_PLACEHOLDERS;
   const [opportunity, setOpportunity] = useState(() =>
     firebaseReady ? null : opportunities.find((item) => item.id === id) || opportunities[0],
   );
@@ -670,7 +673,7 @@ export function SubmitOpportunityPage() {
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const { notify, user } = useApp();
-  const firebaseReady = isFirebaseConfigured();
+  const firebaseReady = isFirebaseConfigured() && !USE_PLACEHOLDERS;
 
   const handleSubmit = async (event) => {
     event.preventDefault();

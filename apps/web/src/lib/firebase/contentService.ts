@@ -11,10 +11,26 @@ import {
   where,
 } from 'firebase/firestore';
 import type { CareerPath, LearningResource, NewsAndOssItem } from '../../types/schema.ts';
-import { getFirebaseDb } from './client.ts';
+import { USE_PLACEHOLDERS } from '../placeholders/config.js';
+import {
+  careerPaths as mockCareerPaths,
+  learningResources as mockLearningResources,
+} from '../placeholders/mock/mockData.ts';
+import { getFirebaseDb, isFirebaseConfigured } from './client.ts';
 
-/** Loads all career pathways from Firestore. */
+/**
+ * Mirrors opportunityService/newsOssService: demo data is served while
+ * USE_PLACEHOLDERS is on, live Firestore only when it is off AND configured.
+ */
+export function shouldUseLiveFirebase(): boolean {
+  return !USE_PLACEHOLDERS && isFirebaseConfigured();
+}
+
+/** Loads all career pathways from Firestore (or the bundled demo set). */
 export async function fetchCareerPaths(): Promise<CareerPath[]> {
+  if (!shouldUseLiveFirebase()) {
+    return [...(mockCareerPaths as unknown as CareerPath[])];
+  }
   const db = getFirebaseDb();
   if (!db) return [];
   const snapshot = await getDocs(collection(db, 'careerPaths'));
@@ -23,6 +39,11 @@ export async function fetchCareerPaths(): Promise<CareerPath[]> {
 
 /** Loads a single career pathway matching the given slug. */
 export async function fetchCareerPathBySlug(slug: string): Promise<CareerPath | null> {
+  if (!shouldUseLiveFirebase()) {
+    return (
+      (mockCareerPaths as unknown as CareerPath[]).find((path) => path.slug === slug) ?? null
+    );
+  }
   const db = getFirebaseDb();
   if (!db) return null;
   const snapshot = await getDocs(
@@ -57,8 +78,11 @@ export async function saveRoadmapProgress(uid: string, completedStageIds: string
   );
 }
 
-/** Fetches published learning resources from learningResources. */
+/** Fetches published learning resources from learningResources (or the demo set). */
 export async function fetchPublishedLearningResources(): Promise<LearningResource[]> {
+  if (!shouldUseLiveFirebase()) {
+    return [...(mockLearningResources as unknown as LearningResource[])];
+  }
   const db = getFirebaseDb();
   if (!db) return [];
   const snapshot = await getDocs(
@@ -69,6 +93,12 @@ export async function fetchPublishedLearningResources(): Promise<LearningResourc
 
 /** Fetches published news and open-source items ordered newest first. */
 export async function fetchPublishedNewsAndOss(): Promise<NewsAndOssItem[]> {
+  if (!shouldUseLiveFirebase()) {
+    const { newsAndOssItems } = await import('../placeholders/mock/mockData.ts');
+    return (newsAndOssItems as unknown as NewsAndOssItem[]).filter(
+      (item) => !item.status || item.status === 'published',
+    );
+  }
   const db = getFirebaseDb();
   if (!db) return [];
   const snapshot = await getDocs(
