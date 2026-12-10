@@ -15,7 +15,11 @@ const firebaseConfig = {
 let emulatorsConnected = false;
 
 function maybeConnectEmulators(app: FirebaseApp): void {
-  if (emulatorsConnected || import.meta.env.VITE_USE_FIREBASE_EMULATOR !== 'true') return;
+  // Keep production builds offline-safe: Vite inlines this flag at build time,
+  // so a stray VITE_USE_FIREBASE_EMULATOR=true can never ship to Hosting.
+  if (emulatorsConnected || !import.meta.env.DEV || import.meta.env.VITE_USE_FIREBASE_EMULATOR !== 'true') {
+    return;
+  }
 
   connectAuthEmulator(getAuth(app), 'http://127.0.0.1:9099', { disableWarnings: true });
   connectFirestoreEmulator(getFirestore(app), '127.0.0.1', 8080);

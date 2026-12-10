@@ -294,7 +294,8 @@ export function OpportunitiesPage() {
           cursorStackRef.current[targetPage] = result.cursor;
         }
         setPreviewState(result.items.length ? 'loaded' : 'empty');
-      } catch {
+      } catch (error) {
+        console.error('[opportunities] Failed to load published page', error);
         setPreviewState('error');
       }
     },
