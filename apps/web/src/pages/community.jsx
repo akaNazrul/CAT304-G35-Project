@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { ArrowRight, Bot, CodeXml, GitBranch, Newspaper, Paperclip, Play, Search, Send, ShieldCheck, Upload } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button, Card, EmptyState, ErrorState, Input, Pill, Select, Skeleton } from '../components/ui.jsx';
 import { StatTile } from '../components/domain.jsx';
-import { careerPaths, newsAndOssItems, opportunities, pendingOpportunities } from '../lib/placeholders/mock/mockData.ts';
+import { careerPaths, opportunities, pendingOpportunities } from '../lib/placeholders/mock/mockData.ts';
+import { getNewsAndOssItems } from '../lib/firestoreData.js';
 import { placeholderAdminAction, placeholderAskAssistant } from '../lib/placeholders/placeholderActions.js';
 import { useApp } from '../contexts/AppContext.jsx';
 import './community.css';
@@ -86,39 +87,99 @@ function NewsCard({ item }) {
   );
 }
 
+function matchesSearch(item, query) {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return `${item.title || ''} ${item.summary || ''} ${(item.techTags || []).join(' ')}`
+    .toLowerCase()
+    .includes(q);
+}
+
 export function NewsPage() {
   const [query, setQuery] = useState('');
   const [language, setLanguage] = useState('');
   const [activeTag, setActiveTag] = useState('All');
-  const [listState, setListState] = useState('loaded');
-  const items = useMemo(() => newsAndOssItems.filter((item) => {
-    const textMatches = `${item.title} ${item.summary}`.toLowerCase().includes(query.toLowerCase());
-    const languageMatches = !language || item.repoLanguage === language;
-    const tagMatches = activeTag === 'All' || item.techTags.includes(activeTag);
-    return textMatches && languageMatches && tagMatches;
-  }), [query, language, activeTag]);
-  const news = items.filter((item) => item.entryType === 'news');
-  const oss = items.filter((item) => item.entryType === 'oss');
+  const [activeOssTag, setActiveOssTag] = useState('All');
+  const [allItems, setAllItems] = useState([]);
+  const [listState, setListState] = useState('loading');
+
+  useEffect(() => {
+    getNewsAndOssItems()
+      .then((data) => {
+        setAllItems(data);
+        setListState('loaded');
+      })
+      .catch((err) => {
+        console.error('Failed to load newsAndOssItems:', err);
+        setListState('error');
+      });
+  }, []);
+
+  const availableLanguages = useMemo(() => {
+    const langs = allItems
+      .filter((item) => item.entryType === 'oss' && item.repoLanguage)
+      .map((item) => item.repoLanguage);
+    return [...new Set(langs)].sort();
+  }, [allItems]);
+
+  const news = useMemo(() => allItems.filter((item) => {
+    if (item.entryType !== 'news') return false;
+    const tagMatches =
+      activeTag === 'All' ||
+      (item.techTags || []).some((tag) =>
+        tag.toLowerCase().includes(activeTag.toLowerCase())
+      );
+    return matchesSearch(item, query) && tagMatches;
+  }), [allItems, query, activeTag]);
+
+  const oss = useMemo(() => allItems.filter((item) => {
+    if (item.entryType !== 'oss') return false;
+    const languageMatches =
+      !language ||
+      (item.repoLanguage || '').toLowerCase() === language.toLowerCase();
+    const ossTagMatches =
+      activeOssTag === 'All' ||
+      (item.difficultyTag || '').toLowerCase().includes(activeOssTag.toLowerCase()) ||
+      (item.techTags || []).some((tag) =>
+        tag.toLowerCase().includes(activeOssTag.toLowerCase())
+      ) ||
+      `${item.title || ''} ${item.summary || ''}`.toLowerCase().includes(activeOssTag.toLowerCase());
+    return matchesSearch(item, query) && languageMatches && ossTagMatches;
+  }), [allItems, query, language, activeOssTag]);
 
   return (
     <div className="page-section">
       <div className="page-heading"><div className="page-heading__copy"><span className="eyebrow">Module 2 / News and open source</span><h1>Keep up. Start contributing.</h1><p>Short AI and CS news, plus beginner-friendly repositories to build your portfolio.</p></div></div>
       <form className="news-search" onSubmit={(event) => event.preventDefault()}>
         <label className="sr-only" htmlFor="news-search">Search news or repositories</label><input id="news-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search news or repositories" />
-        <Select label="Repository language" value={language} onChange={(event) => setLanguage(event.target.value)}><option value="">All languages</option>{['Python', 'TypeScript', 'Go'].map((value) => <option key={value}>{value}</option>)}</Select>
+        <Select label="Repository language" value={language} onChange={(event) => setLanguage(event.target.value)}>
+        <option value="">All languages</option>
+        {availableLanguages.map((value) => ( 
+          <option key={value} value={value}>{value}</option>
+        ))}
+        </Select>
         <Button type="submit" variant="primary"><Search size={17} />Search</Button>
       </form>
       <div className="news-columns">
         <section className="section-block">
-          <div className="section-row"><h2><Newspaper size={23} />Tech news</h2><span className="sample-note">Sample</span></div>
+          <div className="section-row"><h2><Newspaper size={23} />Tech news</h2></div>
           <div className="news-tags">{['All', 'AI', 'Security', 'Cloud', 'Web'].map((tag) => <button key={tag} className={tag === activeTag ? 'chip chip--active' : 'chip'} onClick={() => setActiveTag(tag)}>{tag}</button>)}</div>
           {listState === 'error' ? <ErrorState title="News unavailable">Sample news items could not be loaded.</ErrorState> :
             listState === 'loading' ? <Card className="skeleton-card"><Skeleton /><Skeleton /><Skeleton /></Card> :
               news.length && listState !== 'empty' ? news.map((item) => <NewsCard item={item} key={item.title} />) : <EmptyState title="No news items match">Clear search or choose a different topic.</EmptyState>}
         </section>
         <section className="section-block">
-          <div className="section-row"><h2><GitBranch size={23} />Beginner open source</h2><span className="sample-note">Sample</span></div>
-          <div className="news-tags"><Pill tone="teal">Good First Issue</Pill><Pill>Docs</Pill><Pill>Tests</Pill></div>
+          <div className="section-row"><h2><GitBranch size={23} />Beginner open source</h2></div>
+          <div className="news-tags">{
+            ['All', 'Good First Issue', 'Docs', 'Tests'].map((tag) => (
+              <button
+                key={tag}
+                className={tag === activeOssTag ? 'chip chip--active' : 'chip'}
+                onClick={() => setActiveOssTag(tag)}
+              >
+              {tag}
+            </button>))}
+          </div>
           {listState === 'error' ? <ErrorState title="Repositories unavailable">Sample repositories could not be loaded.</ErrorState> :
             listState === 'loading' ? <Card className="skeleton-card"><Skeleton /><Skeleton /><Skeleton /></Card> :
               oss.length && listState !== 'empty' ? oss.map((item) => <NewsCard item={item} key={item.title} />) : <EmptyState title="No repositories match">Change the selected language or clear search.</EmptyState>}
