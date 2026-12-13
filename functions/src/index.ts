@@ -9,16 +9,45 @@ if (!admin.apps.length) {
 const db = admin.firestore();
 const youtubeApiKey = defineSecret('YOUTUBE_API_KEY');
 
-const PATH_QUERIES: Record<string, string> = {
-  'software-engineering': 'software engineering full course beginner',
-  'data-analytics': 'data analytics sql python tutorial',
-  'cybersecurity': 'cybersecurity beginner crash course',
-  'cloud-computing': 'cloud computing devops fundamentals',
-  'front-end-development': 'react frontend web development tutorial',
-  'artificial-intelligence': 'machine learning python course beginner',
+type LevelQuery = {
+  level: 'Beginner' | 'Intermediate' | 'Advanced';
+  query: string;
 };
 
-// 1. Pull real YouTube tutorials -> Firestore 'learningResources'
+const PATH_QUERIES: Record<string, LevelQuery[]> = {
+  'software-engineering': [
+    { level: 'Beginner', query: 'software engineering full course beginner' },
+    { level: 'Intermediate', query: 'rest api backend architecture tutorial' },
+    { level: 'Advanced', query: 'system design distributed systems course' },
+  ],
+  'data-analytics': [
+    { level: 'Beginner', query: 'data analytics sql spreadsheets beginner' },
+    { level: 'Intermediate', query: 'python pandas data analysis project' },
+    { level: 'Advanced', query: 'advanced sql power bi data modeling' },
+  ],
+  'cybersecurity': [
+    { level: 'Beginner', query: 'cybersecurity beginner crash course' },
+    { level: 'Intermediate', query: 'ctf walkthrough web security log analysis' },
+    { level: 'Advanced', query: 'penetration testing cloud security advanced' },
+  ],
+  'cloud-computing': [
+    { level: 'Beginner', query: 'cloud computing linux fundamentals beginner' },
+    { level: 'Intermediate', query: 'docker terraform infrastructure as code tutorial' },
+    { level: 'Advanced', query: 'kubernetes devops cicd production architecture' },
+  ],
+  'front-end-development': [
+    { level: 'Beginner', query: 'html css javascript react beginner course' },
+    { level: 'Intermediate', query: 'web accessibility react testing tutorial' },
+    { level: 'Advanced', query: 'frontend performance optimization architecture' },
+  ],
+  'artificial-intelligence': [
+    { level: 'Beginner', query: 'machine learning python course beginner' },
+    { level: 'Intermediate', query: 'deep learning neural networks pytorch project' },
+    { level: 'Advanced', query: 'llm deployment mlops production tutorial' },
+  ],
+};
+
+// 1. Pull real YouTube tutorials (all levels) -> Firestore 'learningResources'
 export const syncYouTubeResources = onRequest(
   { secrets: [youtubeApiKey] },
   async (_req, res) => {
@@ -26,29 +55,31 @@ export const syncYouTubeResources = onRequest(
     const batch = db.batch();
     let count = 0;
 
-    for (const [slug, query] of Object.entries(PATH_QUERIES)) {
-      const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=3&q=${encodeURIComponent(query)}&key=${apiKey}`;
-      const response = await fetch(url);
-      const data: any = await response.json();
+    for (const [slug, queries] of Object.entries(PATH_QUERIES)) {
+      for (const { level, query } of queries) {
+        const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=2&q=${encodeURIComponent(query)}&key=${apiKey}`;
+        const response = await fetch(url);
+        const data: any = await response.json();
 
-      for (const item of data.items ?? []) {
-        const videoId = item.id?.videoId;
-        if (!videoId) continue;
+        for (const item of data.items ?? []) {
+          const videoId = item.id?.videoId;
+          if (!videoId) continue;
 
-        const docRef = db.collection('learningResources').doc(`yt-${videoId}`);
-        batch.set(docRef, {
-          title: item.snippet.title,
-          provider: item.snippet.channelTitle,
-          resourceType: 'YouTube',
-          careerPathSlug: slug,
-          skillLevel: 'Beginner',
-          isFree: true,
-          thumbnailUrl: item.snippet.thumbnails?.high?.url ?? null,
-          duration: 'Video',
-          url: `https://www.youtube.com/watch?v=${videoId}`,
-          status: 'published',
-        });
-        count++;
+          const docRef = db.collection('learningResources').doc(`yt-${videoId}`);
+          batch.set(docRef, {
+            title: item.snippet.title,
+            provider: item.snippet.channelTitle,
+            resourceType: 'YouTube',
+            careerPathSlug: slug,
+            skillLevel: level,
+            isFree: true,
+            thumbnailUrl: item.snippet.thumbnails?.high?.url ?? null,
+            duration: 'Video',
+            url: `https://www.youtube.com/watch?v=${videoId}`,
+            status: 'published',
+          });
+          count++;
+        }
       }
     }
 
@@ -210,4 +241,134 @@ export const seedCareerPaths = onRequest(async (_req, res) => {
   }
   await batch.commit();
   res.json({ ok: true, seeded: paths.length });
+});
+
+// 4. Seed Certification Guides -> Firestore 'learningResources'
+export const seedCertificationGuides = onRequest(async (_req, res) => {
+  const certs = [
+    {
+      id: 'cert-aws-developer',
+      title: 'AWS Certified Developer - Associate Exam Guide',
+      provider: 'Amazon Web Services',
+      careerPathSlug: 'software-engineering',
+      skillLevel: 'Intermediate',
+      isFree: false,
+      duration: 'Exam guide',
+      url: 'https://aws.amazon.com/certification/certified-developer-associate/',
+    },
+    {
+      id: 'cert-github-foundations',
+      title: 'GitHub Foundations Certification Guide',
+      provider: 'GitHub',
+      careerPathSlug: 'software-engineering',
+      skillLevel: 'Beginner',
+      isFree: false,
+      duration: 'Exam guide',
+      url: 'https://learn.microsoft.com/en-us/collections/o1njfe825p602p',
+    },
+    {
+      id: 'cert-google-data-analytics',
+      title: 'Google Data Analytics Professional Certificate',
+      provider: 'Google / Coursera',
+      careerPathSlug: 'data-analytics',
+      skillLevel: 'Beginner',
+      isFree: false,
+      duration: '6 months',
+      url: 'https://www.coursera.org/professional-certificates/google-data-analytics',
+    },
+    {
+      id: 'cert-power-bi',
+      title: 'Microsoft Certified: Power BI Data Analyst Associate (PL-300)',
+      provider: 'Microsoft Learn',
+      careerPathSlug: 'data-analytics',
+      skillLevel: 'Intermediate',
+      isFree: false,
+      duration: 'Exam guide',
+      url: 'https://learn.microsoft.com/en-us/credentials/certifications/data-analyst-associate/',
+    },
+    {
+      id: 'cert-comptia-security-plus',
+      title: 'CompTIA Security+ Certification Guide',
+      provider: 'CompTIA',
+      careerPathSlug: 'cybersecurity',
+      skillLevel: 'Intermediate',
+      isFree: false,
+      duration: 'Exam guide',
+      url: 'https://www.comptia.org/certifications/security',
+    },
+    {
+      id: 'cert-isc2-cc',
+      title: 'ISC2 Certified in Cybersecurity (CC) Study Guide',
+      provider: 'ISC2',
+      careerPathSlug: 'cybersecurity',
+      skillLevel: 'Beginner',
+      isFree: true,
+      duration: 'Free training',
+      url: 'https://www.isc2.org/certifications/cc',
+    },
+    {
+      id: 'cert-aws-cloud-practitioner',
+      title: 'AWS Certified Cloud Practitioner Exam Guide',
+      provider: 'Amazon Web Services',
+      careerPathSlug: 'cloud-computing',
+      skillLevel: 'Beginner',
+      isFree: false,
+      duration: 'Exam guide',
+      url: 'https://aws.amazon.com/certification/certified-cloud-practitioner/',
+    },
+    {
+      id: 'cert-gcp-digital-leader',
+      title: 'Google Cloud Digital Leader Certification Guide',
+      provider: 'Google Cloud',
+      careerPathSlug: 'cloud-computing',
+      skillLevel: 'Beginner',
+      isFree: false,
+      duration: 'Exam guide',
+      url: 'https://cloud.google.com/learn/certification/cloud-digital-leader',
+    },
+    {
+      id: 'cert-meta-frontend',
+      title: 'Meta Front-End Developer Professional Certificate',
+      provider: 'Meta / Coursera',
+      careerPathSlug: 'front-end-development',
+      skillLevel: 'Beginner',
+      isFree: false,
+      duration: '7 months',
+      url: 'https://www.coursera.org/professional-certificates/meta-front-end-developer',
+    },
+    {
+      id: 'cert-aws-ai-practitioner',
+      title: 'AWS Certified AI Practitioner Exam Guide',
+      provider: 'Amazon Web Services',
+      careerPathSlug: 'artificial-intelligence',
+      skillLevel: 'Beginner',
+      isFree: false,
+      duration: 'Exam guide',
+      url: 'https://aws.amazon.com/certification/certified-ai-practitioner/',
+    },
+    {
+      id: 'cert-deeplearning-ml',
+      title: 'DeepLearning.AI Machine Learning Specialization',
+      provider: 'DeepLearning.AI / Coursera',
+      careerPathSlug: 'artificial-intelligence',
+      skillLevel: 'Intermediate',
+      isFree: false,
+      duration: '3 months',
+      url: 'https://www.coursera.org/specializations/machine-learning-introduction',
+    },
+  ];
+
+  const batch = db.batch();
+  for (const cert of certs) {
+    const { id, ...data } = cert;
+    batch.set(db.collection('learningResources').doc(id), {
+      ...data,
+      resourceType: 'Certification',
+      thumbnailUrl: null,
+      status: 'published',
+    });
+  }
+
+  await batch.commit();
+  res.json({ ok: true, seeded: certs.length });
 });
