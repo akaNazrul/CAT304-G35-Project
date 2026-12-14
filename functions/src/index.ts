@@ -1,12 +1,42 @@
-import { onRequest } from 'firebase-functions/v2/https';
+import { getApps, initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
+import { getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
-import * as admin from 'firebase-admin';
+import { requireAdmin } from './shared/auth.js';
+import { setAdminRoleRequestSchema } from './shared/validate.js';
 
-if (!admin.apps.length) {
-  admin.initializeApp();
+if (!getApps().length) {
+  initializeApp();
 }
 
-const db = admin.firestore();
+export { aiCareerChat } from './ai/aiCareerChat.js';
+export { parseEventFlyerOrCaption } from './ingest/parseEventFlyerOrCaption.js';
+export { scrapePublicEvents } from './ingest/scrapePublicEvents.js';
+export { youtubeResourceSearch } from './youtube/youtubeResourceSearch.js';
+
+export const setAdminRole = onCall(async (request) => {
+  requireAdmin(request);
+  const parsed = setAdminRoleRequestSchema.safeParse(request.data);
+  if (!parsed.success) {
+    throw new HttpsError('invalid-argument', 'Provide a valid uid.');
+  }
+
+  const auth = getAuth();
+  const userRecord = await auth.getUser(parsed.data.uid);
+  await auth.setCustomUserClaims(userRecord.uid, {
+    ...(userRecord.customClaims ?? {}),
+    role: 'admin',
+  });
+  await getFirestore()
+    .collection('users')
+    .doc(userRecord.uid)
+    .set({ role: 'admin' }, { merge: true });
+
+  return { uid: userRecord.uid, role: 'admin' };
+});
+
+const db = getFirestore();
 const youtubeApiKey = defineSecret('YOUTUBE_API_KEY');
 
 type LevelQuery = {
@@ -88,7 +118,7 @@ export const syncYouTubeResources = onRequest(
   }
 );
 
-// 2. Pull tech news (Dev.to) & OSS repos (GitHub) -> Firestore 'newsAndOssItems'
+// 2. Pull tech news (Dev.to) & OSS repos (GitHub) -> Firestore 'newsAndOss'
 export const syncNewsAndOss = onRequest(async (_req, res) => {
   const batch = db.batch();
   let count = 0;
@@ -97,7 +127,7 @@ export const syncNewsAndOss = onRequest(async (_req, res) => {
   const articles: any[] = await newsRes.json();
 
   for (const article of articles) {
-    const docRef = db.collection('newsAndOssItems').doc(`news-${article.id}`);
+    const docRef = db.collection('newsAndOss').doc(`news-${article.id}`);
     batch.set(docRef, {
       entryType: 'news',
       title: article.title,
@@ -107,7 +137,7 @@ export const syncNewsAndOss = onRequest(async (_req, res) => {
       difficultyTag: null,
       externalUrl: article.url,
       status: 'published',
-      publishedAt: admin.firestore.Timestamp.fromDate(new Date(article.published_at)),
+      publishedAt: Timestamp.fromDate(new Date(article.published_at)),
     });
     count++;
   }
@@ -119,7 +149,7 @@ export const syncNewsAndOss = onRequest(async (_req, res) => {
   const ossData: any = await ossRes.json();
 
   for (const repo of ossData.items ?? []) {
-    const docRef = db.collection('newsAndOssItems').doc(`oss-${repo.id}`);
+    const docRef = db.collection('newsAndOss').doc(`oss-${repo.id}`);
     batch.set(docRef, {
       entryType: 'oss',
       title: repo.full_name,
@@ -129,7 +159,7 @@ export const syncNewsAndOss = onRequest(async (_req, res) => {
       difficultyTag: 'Good First Issue',
       externalUrl: repo.html_url,
       status: 'published',
-      publishedAt: admin.firestore.Timestamp.fromDate(new Date(repo.updated_at)),
+      publishedAt: Timestamp.fromDate(new Date(repo.updated_at)),
     });
     count++;
   }

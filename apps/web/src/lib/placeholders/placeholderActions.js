@@ -3,11 +3,6 @@ export async function placeholderSignIn() {
   return { connected: false, message: 'Sign-in is not connected yet' };
 }
 
-// TODO(owner): replace with real opportunity submission logic. Owner: Haris.
-export async function placeholderSubmitOpportunity(values) {
-  return { status: 'pending_review', id: `sample-${Date.now()}`, values };
-}
-
 // TODO(owner): replace with real tracker and roadmap persistence. Owner: Nazrul.
 export async function placeholderSaveAction(action, data = {}) {
   return { connected: false, action, data };

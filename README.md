@@ -22,7 +22,6 @@ The app is a front-end-only preview. Choose Guest, Student, or Admin from the **
 | `apps/web/src/lib/placeholders/placeholderAuth.js` | `getPreviewRole`, `setPreviewRole`, `isSignedIn`, `isAdmin` | Adam |
 | `apps/web/src/lib/placeholders/placeholderActions.js` | `placeholderSignIn` | Adam |
 | `apps/web/src/lib/placeholders/placeholderActions.js` | `placeholderAskAssistant` | Adam |
-| `apps/web/src/lib/placeholders/placeholderActions.js` | `placeholderSubmitOpportunity` | Haris |
 | `apps/web/src/lib/placeholders/placeholderActions.js` | `placeholderAdminAction` | Haris |
 | `apps/web/src/lib/placeholders/placeholderActions.js` | `placeholderSaveAction` (tracker and profile preview) | Nazrul |
 | `apps/web/src/lib/placeholders/mock/mockData.ts` | `opportunities`, `careerPaths`, `learningResources`, `newsAndOssItems`, `pendingOpportunities` | Respective module owners |

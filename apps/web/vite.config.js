@@ -9,5 +9,8 @@ export default defineConfig({
     setupFiles: './src/test/setup.js',
     css: true,
     include: ['src/**/*.{test,spec}.{js,jsx,ts,tsx}'],
+    env: {
+      VITE_USE_PLACEHOLDERS: 'true',
+    },
   },
 });

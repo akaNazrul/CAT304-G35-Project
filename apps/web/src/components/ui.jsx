@@ -82,12 +82,13 @@ export function EmptyState({ title, children, action }) {
   );
 }
 
-export function ErrorState({ title = 'Something went wrong', children }) {
+export function ErrorState({ title = 'Something went wrong', children, action }) {
   return (
     <div className="state-box state-box--error" role="alert">
       <AlertCircle size={24} aria-hidden="true" />
       <h3>{title}</h3>
       <p>{children || 'Please try again in a moment.'}</p>
+      {action}
     </div>
   );
 }

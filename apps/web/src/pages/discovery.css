@@ -386,6 +386,18 @@
   width: 100%;
 }
 
+.auth-error {
+  border: 2px solid var(--color-ink);
+  border-radius: var(--radius-card);
+  background: var(--color-coral);
+  padding: 0.85rem 1rem;
+  font-weight: 600;
+}
+
+.auth-error p {
+  margin-bottom: 0;
+}
+
 .auth-error-preview {
   border: 2px dashed var(--color-ink);
   padding: 0.8rem;

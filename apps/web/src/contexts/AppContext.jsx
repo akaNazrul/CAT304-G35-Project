@@ -1,14 +1,34 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
-import { getPreviewRole, setPreviewRole } from '../lib/placeholders/placeholderAuth.js';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { getPreviewRole, setPreviewRole, toUiRole } from '../lib/placeholders/placeholderAuth.js';
+import { isFirebaseConfigured } from '../lib/firebase/client.ts';
+import { signOutUser, subscribeToAuthState } from '../lib/firebase/authService.ts';
 
 const AppContext = createContext(null);
 
 export function AppProvider({ children }) {
-  const [role, updateRole] = useState(getPreviewRole);
+  const [previewRole, updatePreviewRole] = useState(getPreviewRole);
+  const [user, setUser] = useState(null);
+  const [userProfile, setUserProfile] = useState(null);
+  const [authLoading, setAuthLoading] = useState(() => isFirebaseConfigured());
   const [toast, setToast] = useState(null);
 
+  useEffect(() => {
+    if (!isFirebaseConfigured()) {
+      setAuthLoading(false);
+      return undefined;
+    }
+
+    const unsubscribe = subscribeToAuthState(({ user: nextUser, profile }) => {
+      setUser(nextUser);
+      setUserProfile(profile);
+      setAuthLoading(false);
+    });
+
+    return unsubscribe;
+  }, []);
+
   const changeRole = useCallback((nextRole) => {
-    updateRole(nextRole);
+    updatePreviewRole(nextRole);
     setPreviewRole(nextRole);
   }, []);
 
@@ -20,7 +40,46 @@ export function AppProvider({ children }) {
     }, 3600);
   }, []);
 
-  const value = useMemo(() => ({ role, changeRole, notify, toast }), [role, changeRole, notify, toast]);
+  const signOut = useCallback(async () => {
+    if (user) {
+      await signOutUser();
+      setUser(null);
+      setUserProfile(null);
+      notify('Signed out', 'success');
+      return;
+    }
+
+    changeRole('Guest');
+    notify('Signed out of preview', 'info');
+  }, [user, changeRole, notify]);
+
+  const setSession = useCallback((nextUser, nextProfile) => {
+    setUser(nextUser);
+    setUserProfile(nextProfile);
+    setAuthLoading(false);
+  }, []);
+
+  const isAuthenticated = Boolean(user);
+  const role = isAuthenticated ? toUiRole(userProfile?.role) : previewRole;
+
+  const value = useMemo(
+    () => ({
+      role,
+      previewRole,
+      changeRole,
+      user,
+      userProfile,
+      setUserProfile,
+      setSession,
+      authLoading,
+      isAuthenticated,
+      signOut,
+      notify,
+      toast,
+    }),
+    [role, previewRole, changeRole, user, userProfile, setSession, authLoading, isAuthenticated, signOut, notify, toast],
+  );
+
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
 

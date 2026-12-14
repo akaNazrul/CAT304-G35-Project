@@ -19,3 +19,7 @@ export function isSignedIn(role) {
 export function isAdmin(role) {
   return role === 'Admin';
 }
+
+export function toUiRole(profileRole) {
+  return profileRole === 'admin' ? 'Admin' : 'Student';
+}
