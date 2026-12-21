@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { Button, ErrorState, Input, Select } from '../../components/ui.jsx';
+import { formatDeadlineDateInput } from '../../lib/dates.ts';
 import { OPPORTUNITY_CATEGORIES } from '../../types/schema.ts';
 
 const DOMAIN_OPTIONS = ['Web', 'AI', 'Cybersecurity', 'Data', 'Cloud'];
@@ -8,15 +9,8 @@ const LOCATION_TYPES = ['On-Site', 'Hybrid', 'Remote'];
 const COST_TYPES = ['Free', 'Paid'];
 const DIFFICULTIES = ['Beginner', 'Intermediate', 'Advanced'];
 
-function formatDateInputValue(timestamp) {
-  const seconds = timestamp?.seconds;
-  if (typeof seconds !== 'number') {
-    return new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);
-  }
-  return new Date(seconds * 1000).toISOString().slice(0, 10);
-}
-
-export function OpportunityEditModal({ item, onClose, onSave, onSaveAndPublish }) {
+export function OpportunityEditModal({ item, mode = 'edit', onClose, onSave, onSaveAndPublish }) {
+  const isCreate = mode === 'create';
   const [form, setForm] = useState(() => ({
     title: item?.title || '',
     organizer: item?.organizer || '',
@@ -26,7 +20,7 @@ export function OpportunityEditModal({ item, onClose, onSave, onSaveAndPublish }
     locationDetail: item?.locationDetail || '',
     costType: item?.costType || 'Free',
     difficulty: item?.difficulty || 'Beginner',
-    deadline: formatDateInputValue(item?.deadline),
+    deadline: formatDeadlineDateInput(item?.deadline),
     externalUrl: item?.externalUrl || '',
     description: item?.description || '',
   }));
@@ -75,7 +69,7 @@ export function OpportunityEditModal({ item, onClose, onSave, onSaveAndPublish }
         aria-labelledby="edit-opportunity-title"
       >
         <header className="admin-modal__header">
-          <h2 id="edit-opportunity-title">Edit opportunity</h2>
+          <h2 id="edit-opportunity-title">{isCreate ? 'New opportunity' : 'Edit opportunity'}</h2>
           <Button variant="secondary" onClick={onClose} disabled={saving}>
             <X size={16} aria-hidden="true" />
             Close
@@ -204,9 +198,9 @@ export function OpportunityEditModal({ item, onClose, onSave, onSaveAndPublish }
 
           <footer className="admin-modal__footer">
             <Button type="submit" variant="primary" loading={saving}>
-              Save changes
+              {isCreate ? 'Save draft' : 'Save changes'}
             </Button>
-            {item.status !== 'published' && (
+            {(isCreate || item.status !== 'published') && (
               <Button
                 type="button"
                 variant="lime"
@@ -214,7 +208,7 @@ export function OpportunityEditModal({ item, onClose, onSave, onSaveAndPublish }
                 onClick={() => handleSubmit(true)}
               >
                 <Check size={16} aria-hidden="true" />
-                Save and publish
+                {isCreate ? 'Create and publish' : 'Save and publish'}
               </Button>
             )}
           </footer>

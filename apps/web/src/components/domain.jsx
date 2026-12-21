@@ -56,12 +56,17 @@ export async function saveOpportunityWithFallback({ user, role, opportunity, not
   notify(role === 'Guest' ? 'Sign in to save this opportunity' : 'Saved to your sample tracker');
 }
 
-export function OpportunityCard({ opportunity, compact = false, onSaved }) {
+export function OpportunityCard({ opportunity, compact = false, isSaved, onSaved }) {
   const { notify, role } = useApp();
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState(Boolean(isSaved));
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    if (isSaved !== undefined) {
+      setSaved(Boolean(isSaved));
+      return undefined;
+    }
+
     let active = true;
     if (role === 'Guest') {
       setSaved(false);
@@ -83,7 +88,7 @@ export function OpportunityCard({ opportunity, compact = false, onSaved }) {
     return () => {
       active = false;
     };
-  }, [opportunity.id, role]);
+  }, [isSaved, opportunity.id, role]);
 
   const handleSave = async () => {
     if (role === 'Guest') {
@@ -96,6 +101,7 @@ export function OpportunityCard({ opportunity, compact = false, onSaved }) {
         await removeOpportunityFromTracker({ opportunityId: opportunity.id });
         setSaved(false);
         notify(`Removed "${opportunity.title}" from your tracker`);
+        if (onSaved) onSaved(opportunity, false);
       } else {
         await saveOpportunityToTracker({
           opportunity,
@@ -103,7 +109,7 @@ export function OpportunityCard({ opportunity, compact = false, onSaved }) {
         });
         setSaved(true);
         notify(`Saved "${opportunity.title}" to your tracker`, 'success');
-        if (onSaved) onSaved(opportunity);
+        if (onSaved) onSaved(opportunity, true);
       }
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Could not update tracker', 'error');

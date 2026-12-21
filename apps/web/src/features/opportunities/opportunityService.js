@@ -18,7 +18,8 @@ import {
 import { httpsCallable } from 'firebase/functions';
 import { getFirebaseAuth, getFirebaseDb, getFirebaseFunctions, isFirebaseConfigured } from '../../lib/firebase.js';
 import { filterOpportunities } from '../../lib/filterOpportunities.ts';
-import { toTimestamp } from '../../lib/dates.ts';
+import { formatDeadlineDateInput, parseDeadlineDateInput, toTimestamp } from '../../lib/dates.ts';
+import { opportunitySubmissionSchema } from '../../lib/schemas.ts';
 import { USE_PLACEHOLDERS } from '../../lib/placeholders/config.js';
 import {
   archivedOpportunities as mockArchivedOpportunities,
@@ -47,10 +48,6 @@ export function resetLocalOpportunityStore() {
   localOpportunities = buildInitialOpportunities();
   localAuditLogs = [...mockInitialAuditLogs];
   localTrackerItems.clear();
-}
-
-export function getLocalDraftOpportunities() {
-  return localOpportunities.filter((item) => item.status === 'draft' || item.status === 'pending_review');
 }
 
 function shouldUseLiveFirebase() {
@@ -133,10 +130,13 @@ export async function fetchPublishedOpportunities({
 
   constraints.push(orderBy(sortBy === 'updated' ? 'updatedAt' : 'deadline', sortBy === 'updated' ? 'desc' : 'asc'));
 
-  if (!hasClientOnlyFilter && cursor && typeof cursor !== 'number') {
-    constraints.push(startAfter(cursor));
+  if (!hasClientOnlyFilter) {
+    if (cursor && typeof cursor !== 'number') {
+      constraints.push(startAfter(cursor));
+    }
+    constraints.push(limit(pageSize));
   }
-  constraints.push(limit(hasClientOnlyFilter ? 100 : pageSize));
+  // shortcut: client-side search/multi-facet fetches all published docs; move to server-side search past ~500 listings.
 
   try {
     const snapshot = await getDocs(query(collection(db, 'opportunities'), ...constraints));
@@ -293,6 +293,34 @@ export async function getTrackedItemStatus({ uid, opportunityId }) {
   return snap.exists() ? snap.data().participationStatus || null : null;
 }
 
+export async function fetchSavedOpportunityIds({ uid } = {}) {
+  if (!shouldUseLiveFirebase()) {
+    const prefix = `${uid || 'preview-user'}:`;
+    const ids = new Set();
+    for (const [key, entry] of localTrackerItems.entries()) {
+      if (key.startsWith(prefix) && entry?.participationStatus && entry.participationStatus !== 'Not interested') {
+        ids.add(entry.opportunityId);
+      }
+    }
+    return ids;
+  }
+
+  const auth = getFirebaseAuth();
+  const db = getFirebaseDb();
+  const effectiveUid = uid || auth?.currentUser?.uid;
+  if (!effectiveUid || !db) return new Set();
+
+  const snapshot = await getDocs(collection(db, 'userTrackers', effectiveUid, 'items'));
+  const ids = new Set();
+  snapshot.docs.forEach((docSnap) => {
+    const data = docSnap.data();
+    if (data?.participationStatus && data.participationStatus !== 'Not interested') {
+      ids.add(data.opportunityId || docSnap.id);
+    }
+  });
+  return ids;
+}
+
 export async function removeOpportunityFromTracker({ uid, opportunityId }) {
   if (!opportunityId) {
     throw new Error('Opportunity is missing an id.');
@@ -316,26 +344,14 @@ export async function removeOpportunityFromTracker({ uid, opportunityId }) {
 }
 
 export async function submitOpportunity({ uid, values }) {
-  const deadlineDate = new Date(`${values.deadline}T23:59:00`);
-  if (Number.isNaN(deadlineDate.getTime())) {
-    throw new Error('Choose a valid deadline date.');
-  }
+  const { fields, deadlineDate } = parseAndNormalizeOpportunity(values);
 
   if (!shouldUseLiveFirebase()) {
     const id = `submission-${Date.now()}`;
     const record = {
       id,
-      title: values.title.trim(),
-      organizer: values.organizer.trim(),
-      category: values.category,
-      domainTag: values.domainTag.trim(),
-      locationType: values.locationType,
-      locationDetail: values.locationDetail.trim(),
-      costType: values.costType,
-      difficulty: values.difficulty,
+      ...fields,
       deadline: toTimestamp(deadlineDate),
-      externalUrl: values.externalUrl.trim(),
-      description: values.description.trim(),
       sourceType: 'organizer_submission',
       status: 'pending_review',
       submittedByUid: uid || 'preview-student',
@@ -353,17 +369,8 @@ export async function submitOpportunity({ uid, values }) {
   }
 
   const docRef = await addDoc(collection(db, 'opportunities'), {
-    title: values.title.trim(),
-    organizer: values.organizer.trim(),
-    category: values.category,
-    domainTag: values.domainTag.trim(),
-    locationType: values.locationType,
-    locationDetail: values.locationDetail.trim(),
-    costType: values.costType,
-    difficulty: values.difficulty,
+    ...fields,
     deadline: FirestoreTimestamp.fromDate(deadlineDate),
-    externalUrl: values.externalUrl.trim(),
-    description: values.description.trim(),
     sourceType: 'organizer_submission',
     status: 'pending_review',
     submittedByUid: effectiveUid,
@@ -439,7 +446,60 @@ function cleanUntrustedClientText(raw = '', maxLen = 300) {
     .replace(/\s+/g, ' ')
     .trim();
   if (!plain) return '';
-  return plain.length > maxLen ? `${plain.slice(0, maxLen - 3).trim()}...` : plain;
+  return maxLen > 0 && plain.length > maxLen ? `${plain.slice(0, maxLen - 3).trim()}...` : plain;
+}
+
+function parseAndNormalizeOpportunity(values = {}) {
+  const deadlineInput =
+    values.deadline instanceof Date
+      ? Number.isNaN(values.deadline.getTime())
+        ? ''
+        : formatDeadlineDateInput(toTimestamp(values.deadline))
+      : String(values.deadline || '').trim();
+
+  // Pass maxLen=0 so Zod enforces exact field max lengths instead of silently truncating.
+  const candidate = {
+    title: cleanUntrustedClientText(values.title, 0),
+    organizer: cleanUntrustedClientText(values.organizer, 0),
+    category: values.category,
+    domainTag: cleanUntrustedClientText(values.domainTag, 0),
+    locationType: values.locationType,
+    locationDetail: cleanUntrustedClientText(values.locationDetail, 0),
+    costType: values.costType,
+    difficulty: values.difficulty,
+    deadline: deadlineInput,
+    externalUrl: String(values.externalUrl || '').trim(),
+    description: cleanUntrustedClientText(values.description, 0),
+  };
+
+  const parsed = opportunitySubmissionSchema.safeParse(candidate);
+  if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0];
+    const fieldLabel = firstIssue?.path?.[0] ? `${String(firstIssue.path[0])}: ` : '';
+    throw new Error(`${fieldLabel}${firstIssue?.message || 'Invalid opportunity details.'}`);
+  }
+
+  const deadlineDate =
+    values.deadline instanceof Date
+      ? values.deadline
+      : parseDeadlineDateInput(parsed.data.deadline);
+  if (Number.isNaN(deadlineDate.getTime())) {
+    throw new Error('Choose a valid deadline date.');
+  }
+
+  const fields = {
+    title: parsed.data.title,
+    organizer: parsed.data.organizer,
+    category: parsed.data.category,
+    domainTag: parsed.data.domainTag,
+    locationType: parsed.data.locationType,
+    locationDetail: parsed.data.locationDetail,
+    costType: parsed.data.costType,
+    difficulty: parsed.data.difficulty,
+    externalUrl: parsed.data.externalUrl,
+    description: parsed.data.description,
+  };
+  return { fields, deadlineDate };
 }
 
 function inferPreviewFieldsFromCaption(caption = '', flyerName = '') {
@@ -574,34 +634,7 @@ export async function updateOpportunityDetails({ opportunityId, values }) {
   if (!opportunityId) {
     throw new Error('Opportunity ID is required.');
   }
-  const deadlineDate =
-    values.deadline instanceof Date ? values.deadline : new Date(`${values.deadline}T23:59:00`);
-  if (Number.isNaN(deadlineDate.getTime())) {
-    throw new Error('Choose a valid deadline date.');
-  }
-
-  const normalizedPatch = {
-    title: cleanUntrustedClientText(values.title, 100),
-    organizer: cleanUntrustedClientText(values.organizer, 80),
-    category: values.category,
-    domainTag: cleanUntrustedClientText(values.domainTag, 40),
-    locationType: values.locationType,
-    locationDetail: cleanUntrustedClientText(values.locationDetail, 120),
-    costType: values.costType,
-    difficulty: values.difficulty,
-    externalUrl: String(values.externalUrl || '').trim(),
-    description: cleanUntrustedClientText(values.description, 3000),
-  };
-
-  if (normalizedPatch.title.length < 4) {
-    throw new Error('Title must be at least 4 characters.');
-  }
-  if (normalizedPatch.description.length < 20) {
-    throw new Error('Description must be at least 20 characters.');
-  }
-  if (!/^https?:\/\/.+/i.test(normalizedPatch.externalUrl)) {
-    throw new Error('External URL must start with http:// or https://.');
-  }
+  const { fields: normalizedPatch, deadlineDate } = parseAndNormalizeOpportunity(values);
 
   if (!shouldUseLiveFirebase()) {
     const nowTs = toTimestamp(new Date());
@@ -831,6 +864,68 @@ export async function transitionOpportunityStatus({
   });
 
   return { id: opportunityId, status: nextStatus, action: auditAction };
+}
+
+export async function createAdminOpportunity({ values, status = 'draft', adminUid, adminEmail }) {
+  if (status !== 'draft' && status !== 'published') {
+    throw new Error('Initial status must be "draft" or "published".');
+  }
+  const { fields, deadlineDate } = parseAndNormalizeOpportunity(values);
+  const admin = resolveAdminIdentity(adminUid, adminEmail);
+
+  if (!shouldUseLiveFirebase()) {
+    const id = `admin-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const nowTs = toTimestamp(new Date());
+    const record = {
+      id,
+      ...fields,
+      deadline: toTimestamp(deadlineDate),
+      sourceType: 'admin',
+      status,
+      submittedByUid: admin.uid,
+      updatedAt: nowTs,
+    };
+    localOpportunities = [record, ...localOpportunities];
+    if (status === 'published') {
+      localAuditLogs = [
+        {
+          id: `audit-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          adminUid: admin.uid,
+          adminEmail: admin.email,
+          action: 'PUBLISH',
+          targetCollection: 'opportunities',
+          targetId: id,
+          timestamp: nowTs,
+        },
+        ...localAuditLogs,
+      ];
+    }
+    return record;
+  }
+
+  const db = getFirebaseDb();
+  if (!db || !getFirebaseAuth()?.currentUser) {
+    throw new Error('Admin sign-in is required to create opportunities.');
+  }
+
+  const docRef = await addDoc(collection(db, 'opportunities'), {
+    ...fields,
+    deadline: FirestoreTimestamp.fromDate(deadlineDate),
+    sourceType: 'admin',
+    status,
+    submittedByUid: admin.uid,
+    updatedAt: serverTimestamp(),
+  });
+  if (status === 'published') {
+    await appendAuditLog(db, {
+      adminUid: admin.uid,
+      adminEmail: admin.email,
+      action: 'PUBLISH',
+      targetCollection: 'opportunities',
+      targetId: docRef.id,
+    });
+  }
+  return { id: docRef.id, ...fields, sourceType: 'admin', status };
 }
 
 export async function deleteOpportunityRecord({ opportunityId, adminUid, adminEmail }) {

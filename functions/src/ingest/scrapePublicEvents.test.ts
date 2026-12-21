@@ -22,12 +22,21 @@ function createMockFirestore(initialOpportunities: Record<string, unknown>[] = [
   }));
   const writtenOpportunities: Array<{ id: string; data: Record<string, unknown> }> = [];
   const writtenAuditLogs: Array<{ id: string; data: Record<string, unknown> }> = [];
+  let selectedFields: string[] | null = null;
   let seq = 0;
 
   const db = {
     collection(name: string) {
       if (name === 'opportunities') {
         return {
+          select(...fields: string[]) {
+            selectedFields = fields;
+            return {
+              async get() {
+                return { docs: opportunitiesDocs };
+              },
+            };
+          },
           async get() {
             return { docs: opportunitiesDocs };
           },
@@ -66,7 +75,12 @@ function createMockFirestore(initialOpportunities: Record<string, unknown>[] = [
     },
   };
 
-  return { db: db as unknown as FirebaseFirestore.Firestore, writtenOpportunities, writtenAuditLogs };
+  return {
+    db: db as unknown as FirebaseFirestore.Firestore,
+    writtenOpportunities,
+    writtenAuditLogs,
+    getSelectedFields: () => selectedFields,
+  };
 }
 
 describe('scrapePublicEvents & schemas', () => {
@@ -127,6 +141,7 @@ describe('scrapePublicEvents & schemas', () => {
     );
 
     expect(result).toEqual({ created: 1, skipped: 2 });
+    expect(mock.getSelectedFields()).toEqual(['externalUrl', 'title', 'organizer']);
     expect(mock.writtenOpportunities).toHaveLength(1);
     const saved = mock.writtenOpportunities[0].data;
     expect(saved.status).toBe('draft');
