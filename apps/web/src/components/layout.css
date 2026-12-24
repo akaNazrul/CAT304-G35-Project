@@ -150,17 +150,6 @@
   color: var(--color-ink);
 }
 
-.site-footer__bottom {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  border-top: 2px solid var(--color-ink);
-  background: var(--color-canvas);
-  padding: 0.9rem clamp(1rem, 3vw, 2rem);
-  font: 600 0.62rem/1.5 var(--font-mono);
-  letter-spacing: 0.04em;
-}
-
 .floating-assistant {
   position: fixed;
   z-index: 15;
@@ -241,10 +230,6 @@
 
   .site-footer__intro {
     grid-column: 1 / -1;
-  }
-
-  .site-footer__bottom {
-    flex-direction: column;
   }
 }
 

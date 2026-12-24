@@ -48,6 +48,34 @@ describe('OpportunitiesDirectory', () => {
     expect(await screen.findByRole('heading', { name: 'Campus Build Sprint' })).toBeInTheDocument();
   });
 
+  it('loads saved tracker IDs once instead of querying per card', async () => {
+    localStorage.setItem('cs-careerprep-role', 'Student');
+    const batchSpy = vi
+      .spyOn(opportunityService, 'fetchSavedOpportunityIds')
+      .mockResolvedValueOnce(new Set(['sample-hackathon']));
+    const perCardSpy = vi.spyOn(opportunityService, 'getTrackedItemStatus');
+
+    try {
+      render(
+        <MemoryRouter>
+          <AppProvider>
+            <OpportunitiesDirectory />
+          </AppProvider>
+        </MemoryRouter>,
+      );
+
+      expect(await screen.findByRole('heading', { name: 'Campus Build Sprint' })).toBeInTheDocument();
+      expect(batchSpy).toHaveBeenCalledTimes(1);
+      expect(perCardSpy).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Unsave Campus Build Sprint' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    } finally {
+      localStorage.removeItem('cs-careerprep-role');
+    }
+  });
+
   it('displays error state when fetching fails', async () => {
     vi.spyOn(opportunityService, 'fetchPublishedOpportunities').mockRejectedValueOnce(
       new Error('Firestore unavailable'),

@@ -97,10 +97,6 @@ export function Footer() {
           <Link to="/admin/review">Admin</Link>
         </div>
       </div>
-      <div className="site-footer__bottom">
-        <span>GROUP 35 / CAT304 / SCHOOL OF COMPUTER SCIENCES, USM</span>
-        <span>AI REPLIES ARE GUIDANCE ONLY. CHECK OFFICIAL SOURCES.</span>
-      </div>
     </footer>
   );
 }

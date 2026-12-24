@@ -51,7 +51,10 @@ export async function runScrapeImport(
     }
   }
 
-  const existingSnapshot = await deps.db.collection('opportunities').get();
+  const existingSnapshot = await deps.db
+    .collection('opportunities')
+    .select('externalUrl', 'title', 'organizer')
+    .get();
   const existingRecords = existingSnapshot.docs.map((doc) => doc.data());
 
   const { unique, skipped: duplicateCount } = filterDuplicateOpportunities(

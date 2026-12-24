@@ -84,9 +84,7 @@ export async function checkRobotsAllowed(targetUrl, httpClient = axios) {
     }
     return true;
   } catch {
-    // Allow when robots.txt cannot be reached transiently? Wait: fail closed only on explicit disallow,
-    // or fail safe when robots.txt itself errors? To respect robots.txt strictly, if unreachable due to network error,
-    // the subsequent page fetch will fail anyway. Returning true lets the main fetch surface network error cleanly.
-    return true;
+    // Fail closed on unexpected robots.txt fetch errors to avoid scraping disallowed paths.
+    return false;
   }
 }

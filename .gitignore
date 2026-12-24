@@ -13,7 +13,7 @@ apps/web/playwright-report/
 apps/web/test-results/
 apps/web/.vite/
 /design-idea/
-/tests/
+/tests/screenshots/
 *.log
 .DS_Store
 Thumbs.db

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Bot, Pencil, Play, RefreshCw, Search, Send, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Bot, Pencil, Play, Plus, RefreshCw, Search, Send, ShieldCheck } from 'lucide-react';
 import { doc, setDoc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { Link } from 'react-router-dom';
@@ -10,6 +10,12 @@ import { ScraperImportPanel } from '../features/admin/import/ScraperImportPanel.
 import { OpportunityEditModal } from '../features/admin/OpportunityEditModal.jsx';
 import { NewsOssDirectory } from '../features/news-oss/NewsOssDirectory.jsx';
 import {
+  createNewsOrOssItem,
+  fetchAdminNewsAndOss,
+  updateNewsOrOssStatus,
+} from '../features/news-oss/newsOssService.js';
+import {
+  createAdminOpportunity,
   deleteOpportunityRecord,
   fetchAdminOpportunities,
   fetchAuditLogs,
@@ -193,6 +199,23 @@ export function AdminPage({ section }) {
   const [statusFilter, setStatusFilter] = useState('all');
   const [busyId, setBusyId] = useState('');
   const [editingItem, setEditingItem] = useState(null);
+  const [creatingOpportunity, setCreatingOpportunity] = useState(false);
+  const [newsItems, setNewsItems] = useState([]);
+  const [newsState, setNewsState] = useState('loading');
+  const [newsError, setNewsError] = useState('');
+  const [showNewsForm, setShowNewsForm] = useState(false);
+  const [newsForm, setNewsForm] = useState({
+    entryType: 'news',
+    title: '',
+    summary: '',
+    techTags: 'AI',
+    repoLanguage: '',
+    difficultyTag: '',
+    externalUrl: '',
+    status: 'published',
+  });
+  const [newsFormError, setNewsFormError] = useState('');
+  const [newsSaving, setNewsSaving] = useState(false);
   const [query, setQuery] = useState('');
   const [ytTrack, setYtTrack] = useState('software-engineering');
   const [ytLevel, setYtLevel] = useState('Beginner');
@@ -203,9 +226,7 @@ export function AdminPage({ section }) {
 
   const refreshAdminData = useCallback(async () => {
     setDataState('loading');
-    setAuditState('loading');
     setDataError('');
-    setAuditError('');
 
     try {
       const result = await fetchAdminOpportunities();
@@ -217,15 +238,32 @@ export function AdminPage({ section }) {
       setDataState('error');
     }
 
-    try {
-      const logs = await fetchAuditLogs({ maxItems: 50 });
-      setAuditEntries(logs);
-      setAuditState('loaded');
-    } catch (error) {
-      setAuditError(error instanceof Error ? error.message : 'Unable to load audit logs.');
-      setAuditState('error');
+    if (section === 'Audit log' || section === 'Analytics') {
+      setAuditState('loading');
+      setAuditError('');
+      try {
+        const logs = await fetchAuditLogs({ maxItems: 50 });
+        setAuditEntries(logs);
+        setAuditState('loaded');
+      } catch (error) {
+        setAuditError(error instanceof Error ? error.message : 'Unable to load audit logs.');
+        setAuditState('error');
+      }
     }
-  }, []);
+
+    if (section === 'Content') {
+      setNewsState('loading');
+      setNewsError('');
+      try {
+        const entries = await fetchAdminNewsAndOss();
+        setNewsItems(entries);
+        setNewsState('loaded');
+      } catch (error) {
+        setNewsError(error instanceof Error ? error.message : 'Unable to load news and open source entries.');
+        setNewsState('error');
+      }
+    }
+  }, [section]);
 
   useEffect(() => {
     refreshAdminData();
@@ -390,6 +428,59 @@ export function AdminPage({ section }) {
     await refreshAdminData();
   };
 
+  const handleCreateAdminOpportunity = async (_id, values, status = 'draft') => {
+    await createAdminOpportunity({ values, status });
+    notify(
+      status === 'published'
+        ? `Created and published "${values.title}".`
+        : `Saved draft "${values.title}".`,
+      'success',
+    );
+    await refreshAdminData();
+  };
+
+  const handleCreateNewsOrOss = async (event) => {
+    event.preventDefault();
+    setNewsFormError('');
+    setNewsSaving(true);
+    try {
+      await createNewsOrOssItem({ values: newsForm });
+      notify(`Saved "${newsForm.title}" to newsAndOss.`, 'success');
+      setNewsForm({
+        entryType: 'news',
+        title: '',
+        summary: '',
+        techTags: 'AI',
+        repoLanguage: '',
+        difficultyTag: '',
+        externalUrl: '',
+        status: 'published',
+      });
+      setShowNewsForm(false);
+      await refreshAdminData();
+    } catch (error) {
+      setNewsFormError(error instanceof Error ? error.message : 'Unable to create entry.');
+    } finally {
+      setNewsSaving(false);
+    }
+  };
+
+  const handleNewsStatusChange = async (item, nextStatus) => {
+    setBusyId(item.id);
+    try {
+      await updateNewsOrOssStatus({ itemId: item.id, nextStatus });
+      notify(
+        nextStatus === 'published' ? `Published "${item.title}".` : `Archived "${item.title}".`,
+        'success',
+      );
+      await refreshAdminData();
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Status update failed.', 'error');
+    } finally {
+      setBusyId('');
+    }
+  };
+
   return (
     <div className="page-section admin-layout">
       <aside className="admin-sidebar">
@@ -456,6 +547,14 @@ export function AdminPage({ section }) {
                         <td data-label="Actions">
                           <div className="table-actions">
                             <Button
+                              variant="secondary"
+                              disabled={busyId === item.id}
+                              onClick={() => setEditingItem(item)}
+                            >
+                              <Pencil size={14} aria-hidden="true" />
+                              Edit
+                            </Button>
+                            <Button
                               variant="lime"
                               disabled={busyId === item.id}
                               onClick={() => handleModeration(item, 'approve')}
@@ -489,20 +588,27 @@ export function AdminPage({ section }) {
         )}
 
         {section === 'Content' && (
+          <>
           <section className="admin-table-card">
             <div className="section-row">
               <h2>Content lifecycle</h2>
-              <div className="news-tags" role="group" aria-label="Filter content by status">
-                {CONTENT_STATUS_FILTERS.map((filter) => (
-                  <button
-                    key={filter.id}
-                    type="button"
-                    className={statusFilter === filter.id ? 'chip chip--active' : 'chip'}
-                    onClick={() => setStatusFilter(filter.id)}
-                  >
-                    {filter.label}
-                  </button>
-                ))}
+              <div className="table-actions">
+                <div className="news-tags" role="group" aria-label="Filter content by status">
+                  {CONTENT_STATUS_FILTERS.map((filter) => (
+                    <button
+                      key={filter.id}
+                      type="button"
+                      className={statusFilter === filter.id ? 'chip chip--active' : 'chip'}
+                      onClick={() => setStatusFilter(filter.id)}
+                    >
+                      {filter.label}
+                    </button>
+                  ))}
+                </div>
+                <Button variant="primary" onClick={() => setCreatingOpportunity(true)}>
+                  <Plus size={15} aria-hidden="true" />
+                  New opportunity
+                </Button>
               </div>
             </div>
             {dataState === 'error' ? (
@@ -581,6 +687,161 @@ export function AdminPage({ section }) {
               </div>
             )}
           </section>
+
+          <section className="admin-table-card">
+            <div className="section-row">
+              <h2>News and open source</h2>
+              <Button variant="secondary" onClick={() => setShowNewsForm((open) => !open)}>
+                <Plus size={15} aria-hidden="true" />
+                {showNewsForm ? 'Hide form' : 'New entry'}
+              </Button>
+            </div>
+
+            {showNewsForm && (
+              <form className="form-grid" onSubmit={handleCreateNewsOrOss} noValidate>
+                {newsFormError && (
+                  <div className="field--wide">
+                    <ErrorState title="Validation error">{newsFormError}</ErrorState>
+                  </div>
+                )}
+                <Select
+                  label="Entry type"
+                  name="news-entry-type"
+                  value={newsForm.entryType}
+                  onChange={(event) => setNewsForm((prev) => ({ ...prev, entryType: event.target.value }))}
+                >
+                  <option value="news">news</option>
+                  <option value="oss">oss</option>
+                </Select>
+                <Select
+                  label="Status"
+                  name="news-status"
+                  value={newsForm.status}
+                  onChange={(event) => setNewsForm((prev) => ({ ...prev, status: event.target.value }))}
+                >
+                  <option value="published">published</option>
+                  <option value="draft">draft</option>
+                </Select>
+                <Input
+                  label="Entry title"
+                  name="news-title"
+                  value={newsForm.title}
+                  onChange={(event) => setNewsForm((prev) => ({ ...prev, title: event.target.value }))}
+                  required
+                />
+                <Input
+                  label="Tech tags (comma-separated)"
+                  name="news-tags"
+                  value={newsForm.techTags}
+                  onChange={(event) => setNewsForm((prev) => ({ ...prev, techTags: event.target.value }))}
+                  required
+                />
+                <Input
+                  label="Entry URL"
+                  name="news-url"
+                  type="url"
+                  placeholder="https://example.com/article"
+                  value={newsForm.externalUrl}
+                  onChange={(event) => setNewsForm((prev) => ({ ...prev, externalUrl: event.target.value }))}
+                  required
+                />
+                {newsForm.entryType === 'oss' && (
+                  <>
+                    <Input
+                      label="Repo language"
+                      name="news-repo-language"
+                      placeholder="TypeScript"
+                      value={newsForm.repoLanguage}
+                      onChange={(event) => setNewsForm((prev) => ({ ...prev, repoLanguage: event.target.value }))}
+                    />
+                    <Input
+                      label="Difficulty tag"
+                      name="news-difficulty-tag"
+                      placeholder="Good First Issue"
+                      value={newsForm.difficultyTag}
+                      onChange={(event) => setNewsForm((prev) => ({ ...prev, difficultyTag: event.target.value }))}
+                    />
+                  </>
+                )}
+                <label className="field field--wide" htmlFor="news-summary">
+                  <span className="field__label">Summary</span>
+                  <textarea
+                    id="news-summary"
+                    className="field__control"
+                    rows="3"
+                    value={newsForm.summary}
+                    onChange={(event) => setNewsForm((prev) => ({ ...prev, summary: event.target.value }))}
+                    required
+                  />
+                </label>
+                <div className="table-actions field--wide">
+                  <Button type="submit" variant="primary" loading={newsSaving}>
+                    Save entry
+                  </Button>
+                </div>
+              </form>
+            )}
+
+            {newsState === 'error' ? (
+              <ErrorState
+                title="News entries unavailable"
+                action={<Button variant="primary" onClick={refreshAdminData}>Retry</Button>}
+              >
+                {newsError || 'News and open-source records could not be loaded.'}
+              </ErrorState>
+            ) : newsState === 'loading' ? (
+              <Card className="skeleton-card"><Skeleton /><Skeleton /><Skeleton /></Card>
+            ) : newsItems.length === 0 ? (
+              <EmptyState title="No news or open-source entries yet">
+                Add a curated article or beginner repository using New entry.
+              </EmptyState>
+            ) : (
+              <div className="responsive-table">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Title</th>
+                      <th>Type</th>
+                      <th>Status</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {newsItems.map((item) => (
+                      <tr key={item.id}>
+                        <td data-label="Title"><strong>{item.title}</strong></td>
+                        <td data-label="Type"><Pill tone={item.entryType === 'oss' ? 'teal' : 'cobalt'}>{item.entryType}</Pill></td>
+                        <td data-label="Status"><StatusBadge status={item.status} /></td>
+                        <td data-label="Actions">
+                          <div className="table-actions">
+                            {item.status !== 'published' && (
+                              <Button
+                                variant="lime"
+                                disabled={busyId === item.id}
+                                onClick={() => handleNewsStatusChange(item, 'published')}
+                              >
+                                Publish
+                              </Button>
+                            )}
+                            {item.status !== 'archived' && (
+                              <Button
+                                variant="secondary"
+                                disabled={busyId === item.id}
+                                onClick={() => handleNewsStatusChange(item, 'archived')}
+                              >
+                                Archive
+                              </Button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+          </>
         )}
 
         {section === 'Import' && (
@@ -726,6 +987,17 @@ export function AdminPage({ section }) {
             onClose={() => setEditingItem(null)}
             onSave={handleSaveEditedItem}
             onSaveAndPublish={handleSaveAndPublishItem}
+          />
+        )}
+
+        {creatingOpportunity && (
+          <OpportunityEditModal
+            key="create-admin-opportunity"
+            item={{}}
+            mode="create"
+            onClose={() => setCreatingOpportunity(false)}
+            onSave={(_id, values) => handleCreateAdminOpportunity(_id, values, 'draft')}
+            onSaveAndPublish={(_id, values) => handleCreateAdminOpportunity(_id, values, 'published')}
           />
         )}
       </section>

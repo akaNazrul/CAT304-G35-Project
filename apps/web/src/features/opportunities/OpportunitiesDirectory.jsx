@@ -3,7 +3,8 @@ import { Plus, Search } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button, Card, Checkbox, EmptyState, ErrorState, Select, Skeleton } from '../../components/ui.jsx';
 import { OpportunityCard } from '../../components/domain.jsx';
-import { fetchPublishedOpportunities } from './opportunityService.js';
+import { useApp } from '../../contexts/AppContext.jsx';
+import { fetchPublishedOpportunities, fetchSavedOpportunityIds } from './opportunityService.js';
 import { useDebouncedValue } from './useDebouncedValue.js';
 import './opportunities.css';
 
@@ -70,7 +71,9 @@ function FiltersPanel({ filters, onChange, onClear }) {
 }
 
 export function OpportunitiesDirectory({ initialData = null }) {
+  const { role } = useApp();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [savedIds, setSavedIds] = useState(() => new Set());
   const [queryText, setQueryText] = useState(() => searchParams.get('q') || '');
   const debouncedQuery = useDebouncedValue(queryText, 300);
   const [category, setCategory] = useState(() => searchParams.get('category') || '');
@@ -127,6 +130,33 @@ export function OpportunitiesDirectory({ initialData = null }) {
   useEffect(() => {
     loadOpportunities();
   }, [loadOpportunities]);
+
+  useEffect(() => {
+    let active = true;
+    if (role === 'Guest') {
+      setSavedIds(new Set());
+      return undefined;
+    }
+    fetchSavedOpportunityIds()
+      .then((ids) => {
+        if (active) setSavedIds(ids);
+      })
+      .catch(() => {
+        if (active) setSavedIds(new Set());
+      });
+    return () => {
+      active = false;
+    };
+  }, [role]);
+
+  const handleCardSaved = useCallback((opportunity, nextSaved) => {
+    setSavedIds((current) => {
+      const next = new Set(current);
+      if (nextSaved) next.add(opportunity.id);
+      else next.delete(opportunity.id);
+      return next;
+    });
+  }, []);
 
   const handleFilterChange = (nextFilters) => {
     setCursorStack([null]);
@@ -277,7 +307,12 @@ export function OpportunitiesDirectory({ initialData = null }) {
           ) : items.length > 0 ? (
             <div className="card-grid">
               {items.map((item) => (
-                <OpportunityCard key={item.id} opportunity={item} />
+                <OpportunityCard
+                  key={item.id}
+                  opportunity={item}
+                  isSaved={savedIds.has(item.id)}
+                  onSaved={handleCardSaved}
+                />
               ))}
             </div>
           ) : (

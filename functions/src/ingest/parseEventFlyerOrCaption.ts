@@ -58,7 +58,7 @@ export interface ParseFlyerOrCaptionResult {
     locationDetail: string;
     costType: CostType;
     difficulty: Difficulty;
-    deadline: Timestamp;
+    deadline: { seconds: number; nanoseconds: number };
     externalUrl: string;
     description: string;
     sourceType: 'ig_ai_import';
@@ -232,7 +232,8 @@ export async function callGeminiMultimodalExtractor({
     }
   }
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const endpoint =
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
 
   try {
     const response = await axios.post(
@@ -246,7 +247,13 @@ export async function callGeminiMultimodalExtractor({
           responseMimeType: 'application/json',
         },
       },
-      { timeout: LLM_TIMEOUT_MS },
+      {
+        timeout: LLM_TIMEOUT_MS,
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
+      },
     );
 
     const rawText: string =
@@ -293,7 +300,7 @@ export async function runFlyerOrCaptionImport(
   const validated = normalizeExtractedCandidate(extracted, input.caption || '');
   const deadlineTimestamp = Timestamp.fromDate(validated.deadlineDate);
 
-  const fields: ParseFlyerOrCaptionResult['fields'] = {
+  const firestoreFields = {
     title: validated.title,
     organizer: validated.organizer,
     category: validated.category,
@@ -305,13 +312,13 @@ export async function runFlyerOrCaptionImport(
     deadline: deadlineTimestamp,
     externalUrl: validated.externalUrl,
     description: validated.description,
-    sourceType: 'ig_ai_import',
-    status: 'draft',
+    sourceType: 'ig_ai_import' as const,
+    status: 'draft' as const,
   };
 
   const docRef = deps.db.collection('opportunities').doc();
   await docRef.set({
-    ...fields,
+    ...firestoreFields,
     submittedByUid: input.adminUid,
     updatedAt: FieldValue.serverTimestamp(),
   });
@@ -324,9 +331,16 @@ export async function runFlyerOrCaptionImport(
     targetId: docRef.id,
   });
 
+  // Return plain { seconds, nanoseconds } so onCall JSON serialization stays consistent with schema.ts.
   return {
     draftId: docRef.id,
-    fields,
+    fields: {
+      ...firestoreFields,
+      deadline: {
+        seconds: deadlineTimestamp.seconds,
+        nanoseconds: deadlineTimestamp.nanoseconds,
+      },
+    },
   };
 }
 

@@ -103,12 +103,15 @@ service cloud.firestore {
       allow read: if resource.data.status == 'published'
         || isAdmin()
         || (signedIn() && resource.data.submittedByUid == request.auth.uid);
-      allow create: if signedIn()
-        && request.resource.data.status == 'pending_review'
-        && request.resource.data.sourceType == 'organizer_submission'
+      allow create: if hasAllOpportunityKeys(request.resource.data)
+        && hasValidOpportunityFields(request.resource.data)
         && request.resource.data.submittedByUid == request.auth.uid
-        && hasAllOpportunityKeys(request.resource.data)
-        && hasValidOpportunityFields(request.resource.data);
+        && (
+          isAdmin()
+          || (signedIn()
+            && request.resource.data.status == 'pending_review'
+            && request.resource.data.sourceType == 'organizer_submission')
+        );
       allow update: if isAdmin()
         && hasAllOpportunityKeys(request.resource.data)
         && hasValidOpportunityFields(request.resource.data);

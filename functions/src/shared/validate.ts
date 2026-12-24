@@ -64,9 +64,6 @@ export const parseEventFlyerOrCaptionInputSchema = z
     message: 'Provide an event caption or flyer image.',
   });
 
-/** Backwards-compatible alias used by older call sites and tests. */
-export const parseEventRequestSchema = parseEventFlyerOrCaptionInputSchema;
-
 /**
  * Normalised candidate emitted by both the AI importer and the web scrapers.
  * Every downstream writer (Firestore batch) expects exactly this shape.
@@ -93,21 +90,6 @@ export const scrapedOpportunitySchema = z.object({
 
 export type ScrapedOpportunityCandidate = z.infer<typeof scrapedOpportunitySchema>;
 
-/** Lenient AI-output schema: tolerates missing/invalid LLM fields before normalisation. */
-export const parsedOpportunitySchema = z.object({
-  title: z.string().trim().min(3).max(120).default('Imported Event Draft'),
-  organizer: z.string().trim().min(2).max(100).default('Unknown Organizer'),
-  category: z.enum(OPPORTUNITY_CATEGORIES).default('Hackathon'),
-  domainTag: z.enum(DOMAIN_TAGS).default('Web'),
-  locationType: z.enum(LOCATION_TYPES).catch('Remote'),
-  locationDetail: z.string().trim().min(2).max(120).default('Online'),
-  costType: z.enum(COST_TYPES).default('Free'),
-  difficulty: z.enum(DIFFICULTIES).default('Beginner'),
-  deadlineIso: z.string().optional(),
-  externalUrl: z.string().url().catch('https://example.com'),
-  description: z.string().trim().min(10).max(3000).default('Imported draft awaiting admin review.'),
-});
-
 /* ------------------------------------------------------------------ */
 /* Web scraping                                                        */
 /* ------------------------------------------------------------------ */
@@ -115,9 +97,6 @@ export const parsedOpportunitySchema = z.object({
 export const scrapePublicEventsInputSchema = z.object({
   source: z.enum(['uninet', 'ctftime']),
 });
-
-/** Backwards-compatible alias. */
-export const scrapePublicEventsRequestSchema = scrapePublicEventsInputSchema;
 
 /* ------------------------------------------------------------------ */
 /* Misc callables                                                      */

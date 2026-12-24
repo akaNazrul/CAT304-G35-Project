@@ -1,5 +1,18 @@
-import { collection, getDocs, limit, orderBy, query, where } from 'firebase/firestore';
-import { getFirebaseDb, isFirebaseConfigured } from '../../lib/firebase.js';
+import {
+  addDoc,
+  collection,
+  doc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  serverTimestamp,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import { getFirebaseAuth, getFirebaseDb, isFirebaseConfigured } from '../../lib/firebase.js';
+import { toTimestamp } from '../../lib/dates.ts';
+import { newsAndOssCreateSchema } from '../../lib/schemas.ts';
 import { USE_PLACEHOLDERS } from '../../lib/placeholders/config.js';
 import { newsAndOssItems as mockNewsAndOssItems } from '../../lib/placeholders/mock/mockData.ts';
 
@@ -155,16 +168,144 @@ export async function fetchPublishedNewsAndOss(filters = {}) {
     return true;
   });
 
-  const isLiveSyncedItem = (item) => /^(news|oss)-\d{4,}$/.test(String(item.id || ''));
-  const hasLiveSynced = deduped.some(isLiveSyncedItem);
-  const activeItems = hasLiveSynced ? deduped.filter(isLiveSyncedItem) : deduped;
-
-  const rawNews = activeItems.filter((item) => item.entryType === 'news');
-  const rawOss = activeItems.filter((item) => item.entryType === 'oss');
+  const rawNews = deduped.filter((item) => item.entryType === 'news');
+  const rawOss = deduped.filter((item) => item.entryType === 'oss');
 
   return {
     news: filterNewsAndOssItems(rawNews, filters),
     oss: filterNewsAndOssItems(rawOss, filters),
     availableLanguages: collectOssLanguages(rawOss),
   };
+}
+
+function resolveAdminIdentity(adminUid, adminEmail) {
+  const currentUser = getFirebaseAuth()?.currentUser;
+  return {
+    uid: adminUid || currentUser?.uid || 'preview-admin',
+    email: adminEmail || currentUser?.email || 'admin@cs.usm.my',
+  };
+}
+
+export async function fetchAdminNewsAndOss() {
+  if (!shouldUseLiveFirebase()) {
+    return [...localNewsAndOss].sort(
+      (a, b) => (b.publishedAt?.seconds || 0) - (a.publishedAt?.seconds || 0),
+    );
+  }
+
+  const db = getFirebaseDb();
+  if (!db) {
+    throw new Error('Firestore is not initialized.');
+  }
+
+  const snapshot = await getDocs(
+    query(collection(db, 'newsAndOss'), orderBy('publishedAt', 'desc'), limit(100)),
+  );
+  return snapshot.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }));
+}
+
+export async function createNewsOrOssItem({ values, adminUid, adminEmail }) {
+  const rawTags = Array.isArray(values?.techTags)
+    ? values.techTags
+    : String(values?.techTags || '')
+        .split(',')
+        .map((tag) => tag.trim())
+        .filter(Boolean);
+
+  const parsed = newsAndOssCreateSchema.safeParse({
+    entryType: values?.entryType,
+    title: values?.title,
+    summary: values?.summary,
+    techTags: rawTags,
+    repoLanguage: values?.entryType === 'oss' ? String(values?.repoLanguage || '').trim() || null : null,
+    difficultyTag: values?.entryType === 'oss' ? String(values?.difficultyTag || '').trim() || null : null,
+    externalUrl: values?.externalUrl,
+    status: values?.status || 'published',
+  });
+  if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0];
+    const fieldLabel = firstIssue?.path?.[0] ? `${String(firstIssue.path[0])}: ` : '';
+    throw new Error(`${fieldLabel}${firstIssue?.message || 'Invalid news/OSS item.'}`);
+  }
+
+  const admin = resolveAdminIdentity(adminUid, adminEmail);
+  const payload = {
+    ...parsed.data,
+    repoLanguage: parsed.data.repoLanguage ?? null,
+    difficultyTag: parsed.data.difficultyTag ?? null,
+  };
+
+  if (!shouldUseLiveFirebase()) {
+    const entry = {
+      id: `news-oss-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      ...payload,
+      publishedAt: toTimestamp(new Date()),
+    };
+    localNewsAndOss = [entry, ...localNewsAndOss];
+    return entry;
+  }
+
+  const db = getFirebaseDb();
+  if (!db || !getFirebaseAuth()?.currentUser) {
+    throw new Error('Admin sign-in is required to create news or open-source items.');
+  }
+
+  const docRef = await addDoc(collection(db, 'newsAndOss'), {
+    ...payload,
+    publishedAt: serverTimestamp(),
+  });
+  if (payload.status === 'published') {
+    await addDoc(collection(db, 'auditLogs'), {
+      adminUid: admin.uid,
+      adminEmail: admin.email,
+      action: 'PUBLISH',
+      targetCollection: 'newsAndOss',
+      targetId: docRef.id,
+      timestamp: serverTimestamp(),
+    });
+  }
+  return { id: docRef.id, ...payload };
+}
+
+export async function updateNewsOrOssStatus({ itemId, nextStatus, adminUid, adminEmail }) {
+  if (!itemId) {
+    throw new Error('Item ID is required.');
+  }
+  if (nextStatus !== 'published' && nextStatus !== 'archived' && nextStatus !== 'draft') {
+    throw new Error('Unsupported status. Expected "draft", "published", or "archived".');
+  }
+
+  const admin = resolveAdminIdentity(adminUid, adminEmail);
+  const auditAction = nextStatus === 'published' ? 'PUBLISH' : nextStatus === 'archived' ? 'ARCHIVE' : null;
+
+  if (!shouldUseLiveFirebase()) {
+    let updated = null;
+    localNewsAndOss = localNewsAndOss.map((item) => {
+      if (item.id !== itemId) return item;
+      updated = { ...item, status: nextStatus };
+      return updated;
+    });
+    if (!updated) {
+      throw new Error(`News/OSS item ${itemId} not found.`);
+    }
+    return updated;
+  }
+
+  const db = getFirebaseDb();
+  if (!db || !getFirebaseAuth()?.currentUser) {
+    throw new Error('Admin sign-in is required to update news or open-source items.');
+  }
+
+  await updateDoc(doc(db, 'newsAndOss', itemId), { status: nextStatus });
+  if (auditAction) {
+    await addDoc(collection(db, 'auditLogs'), {
+      adminUid: admin.uid,
+      adminEmail: admin.email,
+      action: auditAction,
+      targetCollection: 'newsAndOss',
+      targetId: itemId,
+      timestamp: serverTimestamp(),
+    });
+  }
+  return { id: itemId, status: nextStatus };
 }

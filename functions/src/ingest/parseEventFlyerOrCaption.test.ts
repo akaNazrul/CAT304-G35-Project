@@ -1,8 +1,10 @@
+import axios from 'axios';
 import { Timestamp } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseEventFlyerOrCaptionInputSchema } from '../shared/validate.js';
 import {
+  callGeminiMultimodalExtractor,
   normalizeExtractedCandidate,
   parseBase64ImagePayload,
   runFlyerOrCaptionImport,
@@ -111,13 +113,39 @@ describe('parseEventFlyerOrCaption', () => {
     expect(result.draftId).toBe('opportunities-1');
     expect(result.fields.sourceType).toBe('ig_ai_import');
     expect(result.fields.status).toBe('draft');
-    expect(result.fields.deadline).toBeInstanceOf(Timestamp);
+    expect(result.fields.deadline).toEqual({
+      seconds: expect.any(Number),
+      nanoseconds: expect.any(Number),
+    });
+    expect(result.fields.deadline).not.toBeInstanceOf(Timestamp);
 
     expect(mock.opportunities).toHaveLength(1);
+    expect(mock.opportunities[0].data.deadline).toBeInstanceOf(Timestamp);
     expect(mock.opportunities[0].data.submittedByUid).toBe('admin-usm');
 
     expect(mock.auditLogs).toHaveLength(1);
     expect(mock.auditLogs[0].data.action).toBe('IG_AI_IMPORT');
     expect(mock.auditLogs[0].data.targetId).toBe('opportunities-1');
+  });
+
+  it('sends the Gemini API key in the x-goog-api-key header instead of the URL', async () => {
+    const postSpy = vi.spyOn(axios, 'post').mockResolvedValueOnce({
+      data: {
+        candidates: [{ content: { parts: [{ text: '{"title":"Header Key Event"}' }] } }],
+      },
+    });
+
+    try {
+      const result = await callGeminiMultimodalExtractor({
+        caption: 'Header Key Event',
+        apiKey: 'secret-test-key',
+      });
+      expect(result.title).toBe('Header Key Event');
+      const [url, , config] = postSpy.mock.calls[0];
+      expect(String(url)).not.toContain('key=');
+      expect(config?.headers).toMatchObject({ 'x-goog-api-key': 'secret-test-key' });
+    } finally {
+      postSpy.mockRestore();
+    }
   });
 });
