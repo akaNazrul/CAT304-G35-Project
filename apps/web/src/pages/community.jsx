@@ -21,15 +21,10 @@ import { getFirebaseDb, getFirebaseFunctions, isFirebaseConfigured } from '../li
 import { USE_PLACEHOLDERS } from '../lib/placeholders/config.js';
 import { careerPaths } from '../lib/placeholders/mock/mockData.ts';
 import { OPPORTUNITY_CATEGORIES } from '../types/schema.ts';
-import { placeholderAdminAction, placeholderAskAssistant } from '../lib/placeholders/placeholderActions.js';
+import { useCareerChat } from '../features/ai-assistant/useCareerChat.js';
+import { placeholderAdminAction } from '../lib/placeholders/placeholderActions.js';
 import { useApp } from '../contexts/AppContext.jsx';
 import './community.css';
-
-const initialMessages = [
-  { role: 'assistant', text: 'Hi. I can compare career tracks, suggest certifications and help you prepare for hackathons or CTFs. What would you like to know?' },
-  { role: 'user', text: 'What should I learn first for cybersecurity?' },
-  { role: 'assistant', text: 'Since you already like Python, start here:\n\n• Networking basics: IP, DNS, HTTP.\n• Linux command line.\n• Small Python scripts that read logs.\n• One beginner CTF to practise the above.\n\nPick certifications after that. Want a four-week plan?' },
-];
 
 const SAMPLE_YOUTUBE_RESULTS = [
   {
@@ -42,12 +37,24 @@ const SAMPLE_YOUTUBE_RESULTS = [
 ];
 
 export function AssistantPage() {
-  const { notify, user, userProfile } = useApp();
-  const firebaseReady = isFirebaseConfigured() && !USE_PLACEHOLDERS;
-  const [messages, setMessages] = useState(initialMessages);
-  const [message, setMessage] = useState('');
-  const [thinking, setThinking] = useState(false);
-  const [fallback, setFallback] = useState(false);
+  const { user, userProfile } = useApp();
+  const {
+    messages,
+    message,
+    setMessage,
+    thinking,
+    fallback,
+    setFallback,
+    errorMessage,
+    disclaimer,
+    send,
+    sendPrompt,
+    retry,
+    firebaseReady,
+    requiresSignIn,
+    maxChars,
+    quickPrompts,
+  } = useCareerChat();
   const [targetCareer, setTargetCareer] = useState(userProfile?.targetCareerSlug || 'cybersecurity');
 
   useEffect(() => {
@@ -59,51 +66,6 @@ export function AssistantPage() {
   const interests = userProfile?.interestTags?.length
     ? userProfile.interestTags
     : ['Cybersecurity', 'Python', 'Cloud', 'AI'];
-
-  const send = async (event) => {
-    event.preventDefault();
-    const text = message.trim();
-    if (!text || thinking) return;
-
-    if (firebaseReady && !user) {
-      notify('Sign in to ask the live AI Career Assistant', 'info');
-      return;
-    }
-
-    const history = messages
-      .slice(-10)
-      .map((item) => ({ role: item.role, content: item.text }));
-
-    setMessages((current) => [...current, { role: 'user', text }]);
-    setMessage('');
-    setThinking(true);
-    setFallback(false);
-
-    try {
-      if (firebaseReady && user) {
-        const functions = getFirebaseFunctions();
-        if (!functions) throw new Error('Cloud Functions client is not initialized.');
-        const callable = httpsCallable(functions, 'aiCareerChat');
-        const response = await callable({ message: text, history });
-        const reply = response.data?.reply;
-        if (!reply) throw new Error('Empty reply from AI assistant.');
-        setMessages((current) => [...current, { role: 'assistant', text: reply }]);
-      } else {
-        const result = await placeholderAskAssistant(text);
-        setMessages((current) => [...current, { role: 'assistant', text: result.reply }]);
-      }
-    } catch (error) {
-      setFallback(true);
-      notify(error instanceof Error ? error.message : 'Assistant request failed.', 'error');
-    } finally {
-      setThinking(false);
-    }
-  };
-
-  const retry = () => {
-    setFallback(false);
-    notify(firebaseReady ? 'Assistant is ready for another question' : 'Sample assistant is ready for another question');
-  };
 
   return (
     <div className="page-section">
@@ -128,15 +90,43 @@ export function AssistantPage() {
         </aside>
         <section className="chat-panel" aria-label="Career assistant chat">
           <header className="chat-panel__header"><div><Bot size={23} /><h2>Career Assistant</h2></div><Pill>Not a recruiter</Pill></header>
-          <div className="chat-disclaimer"><ShieldCheck size={18} aria-hidden="true" /><strong>Advice only. Check deadlines, fees and requirements on the organizer's official page.</strong></div>
+          <div className="chat-disclaimer"><ShieldCheck size={18} aria-hidden="true" /><strong>{disclaimer}</strong></div>
           <div className="chat-transcript" aria-live="polite">
             {messages.map((item, index) => <article className={`chat-bubble chat-bubble--${item.role}`} key={`${item.role}-${index}`}><span className="eyebrow">{item.role === 'assistant' ? 'Assistant' : 'You'}</span><p>{item.text}</p></article>)}
             {thinking && <div className="chat-thinking" role="status"><span>Assistant is thinking</span><i /><i /><i /></div>}
-            {fallback && <div className="assistant-fallback"><strong>Assistant unavailable</strong><p>The assistant could not complete your request. Try again in a moment.</p><Button variant="yellow" onClick={retry}>Try again</Button></div>}
+            {fallback && <div className="assistant-fallback" role="alert"><strong>Assistant unavailable</strong><p>{errorMessage || 'The assistant could not complete your request. Try again in a moment.'}</p><Button variant="yellow" onClick={retry}>Try again</Button></div>}
+            {requiresSignIn && (
+              <div className="assistant-fallback" role="status">
+                <strong>Sign in required</strong>
+                <p>Sign in to ask live questions grounded in published opportunities and events.</p>
+                <Button as={Link} to="/sign-in" variant="primary">Sign in</Button>
+              </div>
+            )}
           </div>
           <div className="chat-composer">
-            <div className="prompt-suggestions">{['Compare two tracks', 'Which certificate first?', 'Prepare for a hackathon'].map((prompt) => <button type="button" key={prompt} onClick={() => setMessage(prompt)}>{prompt}</button>)}</div>
-            <form onSubmit={send}><label className="sr-only" htmlFor="assistant-message">Ask about careers, skills or certifications</label><input id="assistant-message" value={message} onChange={(event) => setMessage(event.target.value)} placeholder="Ask about careers, skills or certifications" /><Button type="submit" variant="lime" disabled={!message.trim() || thinking}><Send size={17} />Send</Button></form>
+            <div className="prompt-suggestions">
+              {quickPrompts.map((prompt) => (
+                <button
+                  type="button"
+                  key={prompt}
+                  disabled={thinking}
+                  onClick={() => (requiresSignIn ? setMessage(prompt) : sendPrompt(prompt))}
+                >
+                  {prompt}
+                </button>
+              ))}
+            </div>
+            <form onSubmit={send}>
+              <label className="sr-only" htmlFor="assistant-message">Ask about internships, career events or resume tips</label>
+              <input
+                id="assistant-message"
+                maxLength={maxChars}
+                value={message}
+                onChange={(event) => setMessage(event.target.value)}
+                placeholder="Ask about internships, events or resume tips"
+              />
+              <Button type="submit" variant="lime" disabled={!message.trim() || thinking}><Send size={17} />Send</Button>
+            </form>
             {!firebaseReady && (
               <button type="button" className="preview-fallback" onClick={() => setFallback(true)}>Preview timeout fallback</button>
             )}

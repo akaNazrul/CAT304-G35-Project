@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Bot, CodeXml, LogOut, Menu, Plus, X } from 'lucide-react';
+import { CodeXml, LogOut, Menu, Plus, X } from 'lucide-react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useApp } from '../contexts/AppContext.jsx';
+import { FloatingChatWidget } from '../features/ai-assistant/FloatingChatWidget.jsx';
 import { isAdmin, isSignedIn } from '../lib/placeholders/placeholderAuth.js';
 import { PREVIEW_ROLES } from '../lib/placeholders/config.js';
 import { isFirebaseConfigured } from '../lib/firebase/client.ts';
@@ -107,7 +108,7 @@ export function Footer() {
 export function FloatingAssistant() {
   const location = useLocation();
   if (location.pathname.startsWith('/assistant')) return null;
-  return <Link className="floating-assistant" to="/assistant" aria-label="Open AI Career Assistant"><Bot size={23} aria-hidden="true" /></Link>;
+  return <FloatingChatWidget />;
 }
 
 export function AppShell() {

@@ -18,14 +18,17 @@ describe('Cloud Functions shared guards and parsers', () => {
     ).toEqual({ uid: 'a1', email: 'a@usm.my' });
   });
 
-  it('builds interest-aware prompt with guardrails', () => {
+  it('builds interest-aware prompt with strict guardrails and grounding block', () => {
     const prompt = buildCareerSystemPrompt({
       interestTags: ['Cybersecurity', 'Python'],
       targetCareerSlug: 'cybersecurity',
+      groundingContext: 'ACTIVE PUBLISHED OPPORTUNITIES (1):\n- [Internship] SOC Intern',
     });
     expect(prompt).toContain('Cybersecurity, Python');
     expect(prompt).toContain('cybersecurity');
-    expect(prompt).toContain('Never invent official deadlines');
+    expect(prompt).toContain('not listed on CS CareerPrep right now');
+    expect(prompt).toContain('SOC Intern');
+    expect(prompt).toContain('1-2 short sentences');
   });
 
   it('enforces hourly rate limit of 20 requests in transaction', async () => {
@@ -57,20 +60,115 @@ describe('Cloud Functions shared guards and parsers', () => {
     );
   });
 
-  it('runs aiCareerChat with profile context and returns disclaimer', async () => {
-    const mockDb = {
-      collection: (name: string) => ({
-        doc: () => ({
-          id: 'u1',
-          get: async () => ({
-            exists: true,
-            data: () =>
-              name === 'users'
-                ? { interestTags: ['Python'], targetCareerSlug: 'cybersecurity' }
-                : undefined,
-          }),
+  it('runs aiCareerChat with published Firestore grounding and skips Gemini for off-topic queries', async () => {
+    const nowMs = Date.UTC(2026, 11, 24);
+    const futureTs = Timestamp.fromMillis(nowMs + 5 * 86_400_000);
+    const pastTs = Timestamp.fromMillis(nowMs - 86_400_000);
+
+    const whereCalls: Array<[string, string, unknown]> = [];
+    const makeCollection = (name: string) => ({
+      doc: () => ({
+        id: 'u1',
+        get: async () => ({
+          exists: true,
+          data: () =>
+            name === 'users'
+              ? { interestTags: ['Python'], targetCareerSlug: 'cybersecurity' }
+              : undefined,
         }),
       }),
+      where(field: string, op: string, value: unknown) {
+        whereCalls.push([name, field, value]);
+        return this;
+      },
+      orderBy() {
+        return this;
+      },
+      limit() {
+        return this;
+      },
+      get: async () => {
+        if (name === 'opportunities') {
+          return {
+            docs: [
+              {
+                id: 'opp-live',
+                data: () => ({
+                  title: 'USM Security Internship',
+                  organizer: 'Penang Cyber Lab',
+                  category: 'Internship',
+                  domainTag: 'Cybersecurity',
+                  locationType: 'Hybrid',
+                  locationDetail: 'Penang',
+                  costType: 'Free',
+                  difficulty: 'Beginner',
+                  deadline: futureTs,
+                  status: 'published',
+                }),
+              },
+              {
+                id: 'opp-draft',
+                data: () => ({
+                  title: 'Secret Draft Event',
+                  organizer: 'Hidden Org',
+                  category: 'Hackathon',
+                  deadline: futureTs,
+                  status: 'draft',
+                }),
+              },
+              {
+                id: 'opp-expired',
+                data: () => ({
+                  title: 'Past CTF',
+                  organizer: 'Old Club',
+                  category: 'CTF',
+                  deadline: pastTs,
+                  status: 'published',
+                }),
+              },
+            ],
+          };
+        }
+        if (name === 'careerPaths') {
+          return {
+            docs: [
+              {
+                id: 'cybersecurity',
+                data: () => ({
+                  title: 'Cybersecurity',
+                  slug: 'cybersecurity',
+                  targetRoles: ['SOC Analyst'],
+                  recommendedCerts: ['ISC2 CC'],
+                }),
+              },
+            ],
+          };
+        }
+        if (name === 'learningResources') {
+          return {
+            docs: [
+              {
+                id: 'res-1',
+                data: () => ({
+                  title: 'Linux CLI Crash Course',
+                  provider: 'FreeCodeCamp',
+                  resourceType: 'YouTube',
+                  careerPathSlug: 'cybersecurity',
+                  skillLevel: 'Beginner',
+                  isFree: true,
+                  duration: '1h',
+                  status: 'published',
+                }),
+              },
+            ],
+          };
+        }
+        return { docs: [] };
+      },
+    });
+
+    const mockDb = {
+      collection: makeCollection,
       runTransaction: async (fn: (tx: unknown) => Promise<unknown>) =>
         fn({
           get: async () => ({ exists: false, data: () => undefined }),
@@ -78,23 +176,42 @@ describe('Cloud Functions shared guards and parsers', () => {
         }),
     };
 
-    const chatFn = vi.fn().mockResolvedValue('Start with networking and Linux CLI basics.');
+    const chatFn = vi.fn().mockResolvedValue('• USM Security Internship (Hybrid, Penang)');
+
+    // Off-topic query should NOT invoke Gemini or waste tokens.
+    const offTopicResult = await runAiCareerChat(
+      mockDb as never,
+      'u1',
+      { message: 'Give me a pasta recipe for dinner tonight', history: [] },
+      'fake-key',
+      chatFn,
+      nowMs,
+    );
+    expect(chatFn).not.toHaveBeenCalled();
+    expect(offTopicResult.guardrailBlocked).toBe(true);
+    expect(offTopicResult.disclaimer).toBe(CAREER_DISCLAIMER);
+
+    // Career query should ground strictly in published, active Firestore records.
     const result = await runAiCareerChat(
       mockDb as never,
       'u1',
-      { message: 'What should I learn first?', history: [] },
+      { message: 'What internships or cybersecurity resources are listed right now?', history: [] },
       'fake-key',
       chatFn,
+      nowMs,
     );
 
-    expect(chatFn).toHaveBeenCalledWith(
-      expect.objectContaining({
-        message: 'What should I learn first?',
-        systemPrompt: expect.stringContaining('Python'),
-      }),
-    );
+    expect(whereCalls).toContainEqual(['opportunities', 'status', 'published']);
+    expect(whereCalls).toContainEqual(['learningResources', 'status', 'published']);
+    expect(chatFn).toHaveBeenCalledTimes(1);
+    const passedPrompt = chatFn.mock.calls[0][0].systemPrompt as string;
+    expect(passedPrompt).toContain('Python');
+    expect(passedPrompt).toContain('USM Security Internship');
+    expect(passedPrompt).toContain('Linux CLI Crash Course');
+    expect(passedPrompt).not.toContain('Secret Draft Event');
+    expect(passedPrompt).not.toContain('Past CTF');
     expect(result).toEqual({
-      reply: 'Start with networking and Linux CLI basics.',
+      reply: '• USM Security Internship (Hybrid, Penang)',
       disclaimer: CAREER_DISCLAIMER,
     });
   });

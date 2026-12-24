@@ -2,12 +2,12 @@ PRD.md
 AGENTS.md
 .env
 .env.*
+!.env.example
 .env.local
 node_modules/
 apps/web/node_modules/
-functions/node_modules/
-functions/lib/
 apps/web/dist/
+functions/lib/
 apps/web/coverage/
 apps/web/playwright-report/
 apps/web/test-results/
@@ -17,5 +17,7 @@ apps/web/.vite/
 *.log
 .DS_Store
 Thumbs.db
+functions/node_modules/
+apps/web/dist/
 serviceAccountKey.json
 graphify-out/

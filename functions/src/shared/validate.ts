@@ -38,15 +38,15 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 /* ------------------------------------------------------------------ */
 
 export const aiCareerChatRequestSchema = z.object({
-  message: z.string().trim().min(1, 'Enter a question.').max(1000),
+  message: z.string().trim().min(1, 'Enter a question.').max(500, 'Keep your question under 500 characters.'),
   history: z
     .array(
       z.object({
         role: z.enum(['user', 'assistant']),
-        content: z.string().trim().min(1).max(2000),
+        content: z.string().trim().min(1).max(1200),
       }),
     )
-    .max(10)
+    .max(6)
     .optional(),
 });
 
