@@ -1,10 +1,17 @@
 # CS CareerPrep
 
-Student-controlled workspace for discovering CS opportunities, tracking deadlines, following career roadmaps, and exploring sample AI guidance.
+Student-controlled workspace for discovering CS opportunities, tracking deadlines, following career roadmaps, and exploring AI-assisted career guidance.
 
-## Front-end handoff
+## Architecture & Mode
 
-### Run locally
+- **Frontend (`apps/web/`)**: React + Vite SPA styled with a custom neo-brutalist design system and Tailwind v4 tokens.
+- **Database & Auth**: Firebase Auth + Cloud Firestore (NoSQL document database), secured by `firestore.rules`.
+- **Content Curation**: Admin-curated only. Students and guests cannot submit events; only admins can add drafts, scrape public events, or import content via the Admin dashboard.
+- **Serverless Backends**:
+  - `functions/`: Firebase Cloud Functions (admin-only `onCall` functions for `setAdminRole`, `syncYouTubeResources`, `syncNewsAndOss`, `seedCareerPaths`, `seedCertificationGuides`, plus `aiCareerChat`, `parseEventFlyerOrCaption`, `scrapePublicEvents`, and `youtubeResourceSearch`).
+  - `api/aiCareerChat.js`: Standalone Vercel serverless function for the AI Career Assistant on the free Firebase Spark plan (also mounted locally at `/api/aiCareerChat` by Vite dev middleware).
+
+## Run locally
 
 ```powershell
 cd apps\web
@@ -12,39 +19,47 @@ npm install
 npm run dev
 ```
 
-The app is a front-end-only preview. Choose Guest, Student, or Admin from the **DEV ONLY** role preview in the header to inspect protected screens. No real sign-in, API calls, Firestore access, or secrets are included.
+When `VITE_USE_PLACEHOLDERS` is unset in local dev, the app runs in demo mode with bundled mock data. Use the **DEV ONLY** role preview in the header to switch between Guest, Student, and Admin views.
 
-### Placeholder inventory
+In production builds (`npm run build`), if Firebase client environment variables are present and `VITE_USE_PLACEHOLDERS` is unset, placeholder mode is automatically disabled so live Firestore is used.
 
-| File | Function / data | Replacing teammate |
-|---|---|---|
-| `apps/web/src/lib/placeholders/config.js` | `USE_PLACEHOLDERS` and preview configuration | Team integration |
-| `apps/web/src/lib/placeholders/placeholderAuth.js` | `getPreviewRole`, `setPreviewRole`, `isSignedIn`, `isAdmin` | Adam |
-| `apps/web/src/lib/placeholders/placeholderActions.js` | `placeholderSignIn` | Adam |
-| `apps/web/src/lib/placeholders/placeholderActions.js` | `placeholderAskAssistant` | Adam |
-| `apps/web/src/lib/placeholders/placeholderActions.js` | `placeholderAdminAction` | Haris |
-| `apps/web/src/lib/placeholders/placeholderActions.js` | `placeholderSaveAction` (tracker and profile preview) | Nazrul |
-| `apps/web/src/lib/placeholders/mock/mockData.ts` | `opportunities`, `careerPaths`, `learningResources`, `newsAndOssItems`, `pendingOpportunities` | Respective module owners |
+## Environment variables
 
-Set `USE_PLACEHOLDERS` to `false` only after connecting the corresponding real data and action modules. Do not put API keys in the web client; secret-backed integrations belong in Cloud Functions.
+### Web client (`apps/web/.env.local` or hosting env)
+- `VITE_USE_PLACEHOLDERS` — `true` for offline demo/tests, `false` to force live Firebase.
+- `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`
+- `VITE_CHAT_API_URL` — optional Vercel endpoint URL (e.g. `https://your-app.vercel.app/api/aiCareerChat`). If omitted, the client calls the authenticated Firebase Cloud Function `aiCareerChat`.
 
-### Routes
+### Vercel AI endpoint (`api/aiCareerChat.js`)
+- `GEMINI_API_KEY` — Gemini API key (server-side only).
+- `FIREBASE_PROJECT_ID` — Firebase project ID for read-only Firestore grounding.
+- `ALLOWED_ORIGINS` — comma-separated list of allowed production origins (required in production; wildcard `*` is disabled in production).
+- `GEMINI_MODEL` — optional model override (defaults to `gemini-3.5-flash-lite`).
+- `FIREBASE_WEB_API_KEY` — optional Firebase Web API key.
 
-`/`, `/sign-in`, `/create-account`, `/opportunities`, `/opportunities/:id`, `/submit-opportunity`, `/tracker`, `/pathways`, `/pathways/:slug`, `/learning`, `/assistant`, `/news`, `/profile`, and `/admin/{review,content,import,youtube,analytics,audit}`.
+### Firebase Cloud Functions (`functions/`)
+- Secrets: `GEMINI_API_KEY`, `YOUTUBE_API_KEY` (via `firebase functions:secrets:set`).
+- Optional env var: `GEMINI_MODEL` (defaults to `gemini-3.5-flash-lite`).
 
-All records are fictional and use `Example ...` names and `example.com` links.
+## Routes
 
-### Validation
+`/`, `/sign-in`, `/create-account`, `/opportunities`, `/opportunities/:id`, `/tracker`, `/pathways`, `/pathways/:slug`, `/learning`, `/assistant`, `/news`, `/profile`, `/submit-opportunity` *(admin-only)*, and `/admin/{review,content,import,youtube,analytics,audit}`.
 
-From `apps/web`, run:
+## Validation
+
+From `apps/web`:
 
 ```powershell
 npm run lint
 npm run typecheck
 npm run test
 npm run build
-npm run test:e2e
-npm run language-check
 ```
 
-Playwright responsive screenshots are written to the repository-level `tests/screenshots/` directory. The supplied PNGs remain the visual comparison references.
+From `functions`:
+
+```powershell
+npm run lint
+npm run test
+npm run build
+```

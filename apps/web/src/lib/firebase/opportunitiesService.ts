@@ -102,11 +102,11 @@ export async function fetchOpportunityById(id: string): Promise<Opportunity | nu
   return snapshot.exists() ? normalizeOpportunity(snapshot.id, snapshot.data()) : null;
 }
 
-/** Submits a new opportunity for moderator review with status pending_review. */
+/** Creates a new admin-curated opportunity draft for review before publishing. */
 export async function submitOpportunity(
   values: OpportunitySubmission,
   submittedByUid: string,
-): Promise<{ id: string; status: 'pending_review' }> {
+): Promise<{ id: string; status: 'draft' }> {
   const db = getFirebaseDb();
   if (!db) {
     throw new Error('Firebase is not configured.');
@@ -125,11 +125,11 @@ export async function submitOpportunity(
     deadline: FirestoreTimestamp.fromDate(deadlineDate),
     externalUrl: values.externalUrl,
     description: values.description,
-    sourceType: 'organizer_submission',
-    status: 'pending_review',
+    sourceType: 'admin',
+    status: 'draft',
     submittedByUid,
     updatedAt: serverTimestamp(),
   });
 
-  return { id: docRef.id, status: 'pending_review' };
+  return { id: docRef.id, status: 'draft' };
 }

@@ -5,11 +5,11 @@ import { AppProvider } from '../contexts/AppContext.jsx';
 import { submitOpportunity } from '../features/opportunities/opportunityService.js';
 import { SubmitOpportunityPage } from './discovery.jsx';
 
-describe('opportunity submission form', () => {
-  it('shows field-level validation before accepting a placeholder submission', async () => {
+describe('admin opportunity creation form', () => {
+  it('shows field-level validation before saving an admin draft', async () => {
     const user = userEvent.setup();
     render(<AppProvider><SubmitOpportunityPage /></AppProvider>);
-    await user.click(screen.getByRole('button', { name: /submit for review/i }));
+    await user.click(screen.getByRole('button', { name: /save draft/i }));
     expect(screen.getByText('Enter at least 4 characters.')).toBeInTheDocument();
     expect(screen.getByText('Enter a valid event URL.')).toBeInTheDocument();
   });
@@ -17,7 +17,7 @@ describe('opportunity submission form', () => {
   it('validates direct submitOpportunity calls with the shared Zod schema', async () => {
     await expect(
       submitOpportunity({
-        uid: 'student-1',
+        uid: 'admin-1',
         values: {
           title: 'Bad',
           organizer: 'Club',

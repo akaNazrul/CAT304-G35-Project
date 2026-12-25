@@ -106,11 +106,9 @@ export async function fetchPublishedNewsAndOss(filters = {}) {
     [...items].sort((a, b) => (b.publishedAt?.seconds || 0) - (a.publishedAt?.seconds || 0));
 
   const combined = [];
-  const errors = [];
 
-  // Read both canonical `newsAndOss` and Aiman's `newsAndOssItems` so the latest synced items always appear.
-  const [primaryResult, legacyResult] = await Promise.allSettled([
-    Promise.all([
+  try {
+    const [newsSnap, ossSnap] = await Promise.all([
       getDocs(
         query(
           collection(db, 'newsAndOss'),
@@ -129,34 +127,15 @@ export async function fetchPublishedNewsAndOss(filters = {}) {
           limit(20),
         ),
       ),
-    ]),
-    getDocs(query(collection(db, 'newsAndOssItems'), where('status', '==', 'published'))),
-  ]);
-
-  if (primaryResult.status === 'fulfilled') {
-    const [newsSnap, ossSnap] = primaryResult.value;
+    ]);
     newsSnap.docs.forEach((docSnap) => combined.push({ id: docSnap.id, ...docSnap.data() }));
     ossSnap.docs.forEach((docSnap) => combined.push({ id: docSnap.id, ...docSnap.data() }));
-  } else {
+  } catch {
     // Retry `newsAndOss` without composite index if indexes aren't deployed yet.
-    try {
-      const simplePrimary = await getDocs(
-        query(collection(db, 'newsAndOss'), where('status', '==', 'published')),
-      );
-      simplePrimary.docs.forEach((docSnap) => combined.push({ id: docSnap.id, ...docSnap.data() }));
-    } catch (err) {
-      errors.push(err);
-    }
-  }
-
-  if (legacyResult.status === 'fulfilled') {
-    legacyResult.value.docs.forEach((docSnap) => combined.push({ id: docSnap.id, ...docSnap.data() }));
-  } else {
-    errors.push(legacyResult.reason);
-  }
-
-  if (combined.length === 0 && errors.length === 2) {
-    throw errors[0];
+    const simplePrimary = await getDocs(
+      query(collection(db, 'newsAndOss'), where('status', '==', 'published')),
+    );
+    simplePrimary.docs.forEach((docSnap) => combined.push({ id: docSnap.id, ...docSnap.data() }));
   }
 
   // Deduplicate by externalUrl/id and prefer live Dev.to/GitHub synced items over static seed items.

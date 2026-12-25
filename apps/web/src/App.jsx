@@ -43,7 +43,7 @@ export default function App() {
               <Route path="create-account" element={<AuthPage create />} />
               <Route path="opportunities" element={<OpportunitiesPage />} />
               <Route path="opportunities/:id" element={<OpportunityDetailPage />} />
-              <Route path="submit-opportunity" element={<Protected><SubmitOpportunityPage /></Protected>} />
+              <Route path="submit-opportunity" element={<Protected admin><SubmitOpportunityPage /></Protected>} />
               <Route path="tracker" element={<Protected><TrackerPage /></Protected>} />
               <Route path="pathways" element={<PathwaysPage />} />
               <Route path="pathways/:slug" element={<PathwayDetailPage />} />

@@ -11,7 +11,8 @@
  *   ALLOWED_ORIGINS      - Comma-separated CORS origins (defaults to '*')
  */
 
-const GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const getGeminiModel = () => String(process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL).trim() || DEFAULT_GEMINI_MODEL;
 const GEMINI_TIMEOUT_MS = 20_000;
 const FIRESTORE_TIMEOUT_MS = 10_000;
 const GEMINI_MAX_OUTPUT_TOKENS = 400;
@@ -375,7 +376,7 @@ async function fetchCareerGroundingContext(projectId, apiKey, nowMs = Date.now()
 }
 
 async function callGeminiCareerChat({ apiKey, systemPrompt, history, message }) {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${getGeminiModel()}:generateContent`;
   const trimmedHistory = trimChatHistory(history, MAX_CHAT_HISTORY_TURNS);
   const contents = [
     ...trimmedHistory.map((turn) => ({
@@ -454,21 +455,33 @@ function getAllowedOrigins() {
     .filter(Boolean);
 }
 
+function isProductionRuntime() {
+  return process.env.VERCEL_ENV === 'production' || process.env.NODE_ENV === 'production';
+}
+
 function setCorsHeaders(req, res) {
   const allowedOrigins = getAllowedOrigins();
   const requestOrigin = typeof req.headers?.origin === 'string' ? req.headers.origin : '';
+
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 
   if (allowedOrigins.length > 0) {
     if (requestOrigin && allowedOrigins.includes(requestOrigin)) {
       res.setHeader('Access-Control-Allow-Origin', requestOrigin);
       res.setHeader('Vary', 'Origin');
+      return true;
     }
-  } else {
-    res.setHeader('Access-Control-Allow-Origin', '*');
+    return !requestOrigin;
   }
 
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  // Never fall back to wildcard CORS in production.
+  if (isProductionRuntime()) {
+    return false;
+  }
+
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  return true;
 }
 
 function parseRequestBody(req) {
@@ -520,10 +533,14 @@ function validateInput(body) {
 }
 
 export default async function handler(req, res) {
-  setCorsHeaders(req, res);
+  const originAllowed = setCorsHeaders(req, res);
 
   if (req.method === 'OPTIONS') {
-    return res.status(204).end();
+    return res.status(originAllowed ? 204 : 403).end();
+  }
+
+  if (!originAllowed) {
+    return res.status(403).json({ error: 'Origin not allowed. Configure ALLOWED_ORIGINS.' });
   }
 
   if (req.method !== 'POST') {

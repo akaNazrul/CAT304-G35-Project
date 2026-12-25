@@ -48,7 +48,7 @@ test('every route stays within the viewport and has a visible primary action', a
   for (const device of devices) {
     await page.setViewportSize({ width: device.width, height: device.height });
     for (const route of routes) {
-      const role = route.startsWith('/admin') ? 'Admin' : ['/tracker', '/profile', '/submit-opportunity'].includes(route) ? 'Student' : 'Guest';
+      const role = route.startsWith('/admin') || route === '/submit-opportunity' ? 'Admin' : ['/tracker', '/profile'].includes(route) ? 'Student' : 'Guest';
       await page.addInitScript((nextRole) => localStorage.setItem('cs-careerprep-role', nextRole), role);
       await page.goto(route, { waitUntil: 'domcontentloaded' });
       await expect(page.locator('h1').first()).toBeVisible();
@@ -114,7 +114,7 @@ test('every application route opens in each role preview', async ({ page }) => {
 test('every application route fits a 320px compact viewport', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   for (const route of routes) {
-    const role = route.startsWith('/admin') ? 'Admin' : ['/tracker', '/profile', '/submit-opportunity'].includes(route) ? 'Student' : 'Guest';
+    const role = route.startsWith('/admin') || route === '/submit-opportunity' ? 'Admin' : ['/tracker', '/profile'].includes(route) ? 'Student' : 'Guest';
     await page.addInitScript((nextRole) => localStorage.setItem('cs-careerprep-role', nextRole), role);
     await page.goto(route, { waitUntil: 'domcontentloaded' });
     const overflow = await page.evaluate(() => ({

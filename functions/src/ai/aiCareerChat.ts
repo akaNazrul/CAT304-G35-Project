@@ -15,7 +15,9 @@ import { buildCareerSystemPrompt, CAREER_DISCLAIMER } from './prompt.js';
 export const geminiApiKey = defineSecret('GEMINI_API_KEY');
 
 const GEMINI_TIMEOUT_MS = 20_000;
-const GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const getGeminiModel = (): string =>
+  String(process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL).trim() || DEFAULT_GEMINI_MODEL;
 const GEMINI_MAX_OUTPUT_TOKENS = 400;
 
 export interface ChatHistoryTurn {
@@ -43,7 +45,7 @@ export async function callGeminiCareerChat({
   history,
   message,
 }: GeminiClientParams): Promise<string> {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${getGeminiModel()}:generateContent`;
   const trimmedHistory = trimChatHistory(history, MAX_CHAT_HISTORY_TURNS);
   const contents = [
     ...trimmedHistory.map((turn) => ({

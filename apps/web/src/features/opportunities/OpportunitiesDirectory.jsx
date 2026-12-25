@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Button, Card, Checkbox, EmptyState, ErrorState, Select, Skeleton } from '../../components/ui.jsx';
 import { OpportunityCard } from '../../components/domain.jsx';
 import { useApp } from '../../contexts/AppContext.jsx';
+import { isAdmin } from '../../lib/placeholders/placeholderAuth.js';
 import { fetchPublishedOpportunities, fetchSavedOpportunityIds } from './opportunityService.js';
 import { useDebouncedValue } from './useDebouncedValue.js';
 import './opportunities.css';
@@ -207,9 +208,11 @@ export function OpportunitiesDirectory({ initialData = null }) {
           <h1>Opportunities</h1>
           <p>Internships, hackathons, CTFs, conferences and certifications for CS students. Only reviewed listings appear here.</p>
         </div>
-        <Button as={Link} to="/submit-opportunity" variant="primary">
-          <Plus size={17} aria-hidden="true" />Submit an opportunity
-        </Button>
+        {isAdmin(role) && (
+          <Button as={Link} to="/submit-opportunity" variant="primary">
+            <Plus size={17} aria-hidden="true" />Add event
+          </Button>
+        )}
       </div>
 
       <form className="directory-search" onSubmit={(event) => event.preventDefault()}>
@@ -321,14 +324,14 @@ export function OpportunitiesDirectory({ initialData = null }) {
               action={
                 hasActiveFilters ? (
                   <Button variant="yellow" onClick={clearFilters}>Clear filters</Button>
-                ) : (
-                  <Button as={Link} to="/submit-opportunity" variant="primary">Submit an opportunity</Button>
-                )
+                ) : isAdmin(role) ? (
+                  <Button as={Link} to="/submit-opportunity" variant="primary">Add event</Button>
+                ) : null
               }
             >
               {hasActiveFilters
                 ? 'Try removing a filter or searching a shorter keyword.'
-                : 'Check back soon or submit a community event for review.'}
+                : 'Check back soon — administrators regularly curate and publish new opportunities.'}
             </EmptyState>
           )}
 

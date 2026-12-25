@@ -36,7 +36,9 @@ export function Header() {
           <span>CS CareerPrep</span>
         </Link>
         <div className="site-header__actions">
-          <Button as={Link} to="/submit-opportunity" variant="secondary" className="desktop-action"><Plus size={16} />Submit an event</Button>
+          {isAdmin(role) && (
+            <Button as={Link} to="/submit-opportunity" variant="secondary" className="desktop-action"><Plus size={16} />Add event</Button>
+          )}
           {import.meta.env.DEV && !isAuthenticated && (
             <label className="role-preview">
               <span>DEV ONLY</span>
@@ -65,7 +67,9 @@ export function Header() {
           </NavLink>
         ))}
         <div className="primary-nav__mobile-actions">
-          <Button as={Link} to="/submit-opportunity" variant="secondary" onClick={() => setOpen(false)}>Submit an opportunity</Button>
+          {isAdmin(role) && (
+            <Button as={Link} to="/submit-opportunity" variant="secondary" onClick={() => setOpen(false)}>Add event</Button>
+          )}
           {isSignedIn(role) && <Button variant="secondary" onClick={handleSignOut}><LogOut size={16} />Sign out</Button>}
           {!isSignedIn(role) && <Button as={Link} to="/sign-in" variant="primary" onClick={() => setOpen(false)}>Sign in</Button>}
         </div>

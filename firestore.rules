@@ -103,15 +103,10 @@ service cloud.firestore {
       allow read: if resource.data.status == 'published'
         || isAdmin()
         || (signedIn() && resource.data.submittedByUid == request.auth.uid);
-      allow create: if hasAllOpportunityKeys(request.resource.data)
+      allow create: if isAdmin()
+        && hasAllOpportunityKeys(request.resource.data)
         && hasValidOpportunityFields(request.resource.data)
-        && request.resource.data.submittedByUid == request.auth.uid
-        && (
-          isAdmin()
-          || (signedIn()
-            && request.resource.data.status == 'pending_review'
-            && request.resource.data.sourceType == 'organizer_submission')
-        );
+        && request.resource.data.submittedByUid == request.auth.uid;
       allow update: if isAdmin()
         && hasAllOpportunityKeys(request.resource.data)
         && hasValidOpportunityFields(request.resource.data);
@@ -168,11 +163,6 @@ service cloud.firestore {
         && validHttpUrl(request.resource.data.externalUrl)
         && validPublicationStatus(request.resource.data.status)
         && request.resource.data.publishedAt is timestamp;
-    }
-
-    match /newsAndOssItems/{id} {
-      allow read: if resource.data.status == 'published' || isAdmin();
-      allow write: if isAdmin();
     }
 
     match /auditLogs/{id} {

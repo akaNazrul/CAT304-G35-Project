@@ -1,7 +1,7 @@
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
-import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
+import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import { requireAdmin } from './shared/auth.js';
 import { setAdminRoleRequestSchema } from './shared/validate.js';
@@ -77,10 +77,11 @@ const PATH_QUERIES: Record<string, LevelQuery[]> = {
   ],
 };
 
-// 1. Pull real YouTube tutorials (all levels) -> Firestore 'learningResources'
-export const syncYouTubeResources = onRequest(
+// 1. Pull real YouTube tutorials (all levels) -> Firestore 'learningResources' (admin only)
+export const syncYouTubeResources = onCall(
   { secrets: [youtubeApiKey] },
-  async (_req, res) => {
+  async (request) => {
+    requireAdmin(request);
     const apiKey = youtubeApiKey.value();
     const batch = db.batch();
     let count = 0;
@@ -89,6 +90,9 @@ export const syncYouTubeResources = onRequest(
       for (const { level, query } of queries) {
         const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=2&q=${encodeURIComponent(query)}&key=${apiKey}`;
         const response = await fetch(url);
+        if (!response.ok) {
+          throw new HttpsError('unavailable', `YouTube API returned HTTP ${response.status}.`);
+        }
         const data: any = await response.json();
 
         for (const item of data.items ?? []) {
@@ -114,16 +118,20 @@ export const syncYouTubeResources = onRequest(
     }
 
     await batch.commit();
-    res.json({ ok: true, synced: count });
+    return { ok: true, synced: count };
   }
 );
 
-// 2. Pull tech news (Dev.to) & OSS repos (GitHub) -> Firestore 'newsAndOss'
-export const syncNewsAndOss = onRequest(async (_req, res) => {
+// 2. Pull tech news (Dev.to) & OSS repos (GitHub) -> Firestore 'newsAndOss' (admin only)
+export const syncNewsAndOss = onCall(async (request) => {
+  requireAdmin(request);
   const batch = db.batch();
   let count = 0;
 
   const newsRes = await fetch('https://dev.to/api/articles?top=7&per_page=5');
+  if (!newsRes.ok) {
+    throw new HttpsError('unavailable', `Dev.to API returned HTTP ${newsRes.status}.`);
+  }
   const articles: any[] = await newsRes.json();
 
   for (const article of articles) {
@@ -146,6 +154,9 @@ export const syncNewsAndOss = onRequest(async (_req, res) => {
     'https://api.github.com/search/repositories?q=topic:good-first-issue+stars:>500&sort=updated&per_page=5',
     { headers: { 'User-Agent': 'CS-CareerPrep-App' } }
   );
+  if (!ossRes.ok) {
+    throw new HttpsError('unavailable', `GitHub API returned HTTP ${ossRes.status}.`);
+  }
   const ossData: any = await ossRes.json();
 
   for (const repo of ossData.items ?? []) {
@@ -165,10 +176,10 @@ export const syncNewsAndOss = onRequest(async (_req, res) => {
   }
 
   await batch.commit();
-  res.json({ ok: true, synced: count });
+  return { ok: true, synced: count };
 });
 
-// 3. Seed Career Roadmaps -> Firestore 'careerPaths'
+// 3. Seed Career Roadmaps -> Firestore 'careerPaths' (admin only)
 const stage = (slug: string, order: number, title: string, skills: string[]) => ({
   stageId: `${slug}-${order}`,
   stageOrder: order,
@@ -177,7 +188,8 @@ const stage = (slug: string, order: number, title: string, skills: string[]) => 
   projectIdea: `Build a small ${title.toLowerCase()} portfolio project.`,
 });
 
-export const seedCareerPaths = onRequest(async (_req, res) => {
+export const seedCareerPaths = onCall(async (request) => {
+  requireAdmin(request);
   const paths = [
     {
       title: 'Software Engineering',
@@ -270,11 +282,12 @@ export const seedCareerPaths = onRequest(async (_req, res) => {
     batch.set(db.collection('careerPaths').doc(path.slug), path);
   }
   await batch.commit();
-  res.json({ ok: true, seeded: paths.length });
+  return { ok: true, seeded: paths.length };
 });
 
-// 4. Seed Certification Guides -> Firestore 'learningResources'
-export const seedCertificationGuides = onRequest(async (_req, res) => {
+// 4. Seed Certification Guides -> Firestore 'learningResources' (admin only)
+export const seedCertificationGuides = onCall(async (request) => {
+  requireAdmin(request);
   const certs = [
     {
       id: 'cert-aws-developer',
@@ -400,5 +413,5 @@ export const seedCertificationGuides = onRequest(async (_req, res) => {
   }
 
   await batch.commit();
-  res.json({ ok: true, seeded: certs.length });
+  return { ok: true, seeded: certs.length };
 });

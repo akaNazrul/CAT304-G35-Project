@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, BriefcaseBusiness, CodeXml, Flag, Gift, Mic, Plus, Search, ShieldCheck } from 'lucide-react';
+import { ArrowRight, BriefcaseBusiness, CodeXml, Flag, Gift, Mic, Search, ShieldCheck } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button, Card, Checkbox, EmptyState, Input, Pill, Select, Skeleton } from '../components/ui.jsx';
 import { CategoryPill, OpportunityCard, StatTile } from '../components/domain.jsx';
@@ -224,8 +224,8 @@ export function HomePage() {
       </section>
 
       <section className="home-cta">
-        <div><h2>Running a club event or hiring interns?</h2><p>Submit it for review. An admin checks every listing before students see it.</p></div>
-        <Button as={Link} to="/submit-opportunity" variant="primary"><Plus size={17} />Submit an opportunity</Button>
+        <div><h2>Curated opportunities, updated by admins.</h2><p>Every listing is verified and maintained by CS CareerPrep administrators before students see it.</p></div>
+        <Button as={Link} to="/opportunities" variant="primary">Browse opportunities</Button>
       </section>
     </div>
   );

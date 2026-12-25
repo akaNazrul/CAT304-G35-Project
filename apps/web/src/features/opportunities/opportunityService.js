@@ -347,37 +347,37 @@ export async function submitOpportunity({ uid, values }) {
   const { fields, deadlineDate } = parseAndNormalizeOpportunity(values);
 
   if (!shouldUseLiveFirebase()) {
-    const id = `submission-${Date.now()}`;
+    const id = `admin-draft-${Date.now()}`;
     const record = {
       id,
       ...fields,
       deadline: toTimestamp(deadlineDate),
-      sourceType: 'organizer_submission',
-      status: 'pending_review',
-      submittedByUid: uid || 'preview-student',
+      sourceType: 'admin',
+      status: 'draft',
+      submittedByUid: uid || 'preview-admin',
       updatedAt: toTimestamp(new Date()),
     };
     localOpportunities = [record, ...localOpportunities];
-    return { id, status: 'pending_review', record };
+    return { id, status: 'draft', record };
   }
 
   const auth = getFirebaseAuth();
   const db = getFirebaseDb();
   const effectiveUid = uid || auth?.currentUser?.uid;
   if (!effectiveUid || !db) {
-    throw new Error('Sign in is required to submit an opportunity.');
+    throw new Error('Admin sign in is required to add an opportunity.');
   }
 
   const docRef = await addDoc(collection(db, 'opportunities'), {
     ...fields,
     deadline: FirestoreTimestamp.fromDate(deadlineDate),
-    sourceType: 'organizer_submission',
-    status: 'pending_review',
+    sourceType: 'admin',
+    status: 'draft',
     submittedByUid: effectiveUid,
     updatedAt: serverTimestamp(),
   });
 
-  return { id: docRef.id, status: 'pending_review' };
+  return { id: docRef.id, status: 'draft' };
 }
 
 export async function triggerScrapePublicEvents(source) {

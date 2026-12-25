@@ -88,9 +88,9 @@ describe('Firestore Security Rules', () => {
     );
   });
 
-  it('allows authenticated students to submit pending_review opportunities with valid fields only', async () => {
+  it('prevents non-admin students from creating opportunities', async () => {
     const studentDb = testEnv.authenticatedContext('student-1', { role: 'student' }).firestore();
-    await assertSucceeds(setDoc(doc(studentDb, 'opportunities', 'sub-1'), validSubmission('student-1')));
+    await assertFails(setDoc(doc(studentDb, 'opportunities', 'sub-1'), validSubmission('student-1')));
     await assertFails(
       setDoc(doc(studentDb, 'opportunities', 'sub-bad'), {
         ...validSubmission('student-1'),

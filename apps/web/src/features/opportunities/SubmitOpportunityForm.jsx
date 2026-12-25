@@ -57,7 +57,7 @@ export function SubmitOpportunityForm() {
     try {
       const result = await submitOpportunity({ values });
       setSubmittedRecord(result);
-      notify(`Submitted for review (${result.status})`, 'success');
+      notify(`Saved opportunity as ${result.status}`, 'success');
       reset();
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unable to submit opportunity.';
@@ -70,9 +70,9 @@ export function SubmitOpportunityForm() {
     <div className="page-section">
       <div className="page-heading">
         <div className="page-heading__copy">
-          <span className="eyebrow">Organizer submission</span>
-          <h1>Submit an opportunity</h1>
-          <p>A reviewer checks every submission before students can discover it.</p>
+          <span className="eyebrow">Admin curation</span>
+          <h1>Add an opportunity</h1>
+          <p>Create a curated listing as a draft before publishing it to students.</p>
         </div>
       </div>
 
@@ -171,17 +171,17 @@ export function SubmitOpportunityForm() {
 
           <div className="submission-status">
             <Pill tone={submittedRecord ? 'lime' : 'yellow'}>
-              {submittedRecord ? submittedRecord.status : 'Status on submit: pending_review'}
+              {submittedRecord ? submittedRecord.status : 'Status on save: draft'}
             </Pill>
             <p>
               {submittedRecord
-                ? 'Submission received and queued for admin moderation.'
-                : 'New submissions enter pending_review until an admin approves them.'}
+                ? 'Saved as a draft. Publish it from Admin Content when ready.'
+                : 'New admin-added listings start as drafts until published.'}
             </p>
           </div>
 
           <Button type="submit" variant="primary" loading={isSubmitting}>
-            Submit for review <ArrowRight size={17} aria-hidden="true" />
+            Save draft <ArrowRight size={17} aria-hidden="true" />
           </Button>
         </form>
       </Card>

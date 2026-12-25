@@ -67,7 +67,7 @@ describe('Firestore data services', () => {
     expect(page.items[0].id).toBe('o1');
   });
 
-  it('submits an opportunity as pending_review with organizer_submission sourceType', async () => {
+  it('creates an admin-curated opportunity as draft with admin sourceType', async () => {
     const result = await submitOpportunity(
       {
         title: 'USM Hackathon',
@@ -82,16 +82,16 @@ describe('Firestore data services', () => {
         externalUrl: 'https://example.com/hack',
         description: 'Build a useful student project in 48 hours.',
       },
-      'student-1',
+      'admin-1',
     );
 
-    expect(result).toEqual({ id: 'new-doc-id', status: 'pending_review' });
+    expect(result).toEqual({ id: 'new-doc-id', status: 'draft' });
     expect(firestoreMocks.addDoc).toHaveBeenCalledWith(
       { path: 'opportunities' },
       expect.objectContaining({
-        status: 'pending_review',
-        sourceType: 'organizer_submission',
-        submittedByUid: 'student-1',
+        status: 'draft',
+        sourceType: 'admin',
+        submittedByUid: 'admin-1',
       }),
     );
   });
