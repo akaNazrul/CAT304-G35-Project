@@ -4,7 +4,6 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useApp } from '../contexts/AppContext.jsx';
 import { FloatingChatWidget } from '../features/ai-assistant/FloatingChatWidget.jsx';
 import { isAdmin, isSignedIn } from '../lib/placeholders/placeholderAuth.js';
-import { PREVIEW_ROLES } from '../lib/placeholders/config.js';
 import { isFirebaseConfigured } from '../lib/firebase/client.ts';
 import { Button, Skeleton } from './ui.jsx';
 
@@ -19,7 +18,7 @@ const navItems = [
 
 export function Header() {
   const [open, setOpen] = useState(false);
-  const { role, previewRole, changeRole, user, userProfile, isAuthenticated, signOut } = useApp();
+  const { role, user, userProfile, isAuthenticated, signOut } = useApp();
   const location = useLocation();
   const accountLabel = isAuthenticated ? (userProfile?.fullName || user?.displayName || role) : role;
 
@@ -38,14 +37,6 @@ export function Header() {
         <div className="site-header__actions">
           {isAdmin(role) && (
             <Button as={Link} to="/submit-opportunity" variant="secondary" className="desktop-action"><Plus size={16} />Add event</Button>
-          )}
-          {import.meta.env.DEV && !isAuthenticated && (
-            <label className="role-preview">
-              <span>DEV ONLY</span>
-              <select aria-label="Development role preview" value={previewRole} onChange={(event) => changeRole(event.target.value)}>
-                {PREVIEW_ROLES.map((item) => <option key={item}>{item}</option>)}
-              </select>
-            </label>
           )}
           {isSignedIn(role) ? (
             <>
@@ -79,6 +70,9 @@ export function Header() {
 }
 
 export function Footer() {
+  const { role } = useApp();
+  const signedIn = isSignedIn(role);
+
   return (
     <footer className="site-footer">
       <div className="site-footer__main">
@@ -95,10 +89,18 @@ export function Footer() {
         </div>
         <div>
           <span className="eyebrow">Your space</span>
-          <Link to="/sign-in">Sign in</Link>
-          <Link to="/tracker">My Tracker</Link>
-          <Link to="/assistant">AI Assistant</Link>
-          <Link to="/admin/review">Admin</Link>
+          {signedIn ? (
+            <>
+              <Link to="/tracker">My Tracker</Link>
+              <Link to="/assistant">AI Assistant</Link>
+              {isAdmin(role) && <Link to="/admin/review">Admin</Link>}
+            </>
+          ) : (
+            <>
+              <Link to="/sign-in">Sign in</Link>
+              <Link to="/assistant">AI Assistant</Link>
+            </>
+          )}
         </div>
       </div>
     </footer>
@@ -146,7 +148,7 @@ export function RouteGate({ admin = false, children }) {
       <p>
         {firebaseReady
           ? 'Sign in with an authorized account to view this page.'
-          : 'Sign in with your account or use the DEV ONLY role preview in the header to explore this screen.'}
+          : 'Sign in to continue.'}
       </p>
       <Button as={Link} to="/sign-in" variant="primary">Open sign in</Button>
     </section>

@@ -5,6 +5,8 @@ import { signOutUser, subscribeToAuthState } from '../lib/firebase/authService.t
 
 const AppContext = createContext(null);
 
+// Guests are the default, signed-out experience. There is no role switcher in the UI:
+// the local preview role is only ever reseeded for tests or reset to Guest on sign-out.
 export function AppProvider({ children }) {
   const [previewRole, updatePreviewRole] = useState(getPreviewRole);
   const [user, setUser] = useState(null);
@@ -31,7 +33,6 @@ export function AppProvider({ children }) {
     updatePreviewRole(nextRole);
     setPreviewRole(nextRole);
   }, []);
-
   const notify = useCallback((message, tone = 'info') => {
     const id = Date.now();
     setToast({ message, tone, id });
@@ -65,8 +66,6 @@ export function AppProvider({ children }) {
   const value = useMemo(
     () => ({
       role,
-      previewRole,
-      changeRole,
       user,
       userProfile,
       setUserProfile,
@@ -77,7 +76,7 @@ export function AppProvider({ children }) {
       notify,
       toast,
     }),
-    [role, previewRole, changeRole, user, userProfile, setSession, authLoading, isAuthenticated, signOut, notify, toast],
+    [role, user, userProfile, setSession, authLoading, isAuthenticated, signOut, notify, toast],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

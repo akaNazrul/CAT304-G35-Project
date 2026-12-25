@@ -19,7 +19,7 @@ npm install
 npm run dev
 ```
 
-When `VITE_USE_PLACEHOLDERS` is unset in local dev, the app runs in demo mode with bundled mock data. Use the **DEV ONLY** role preview in the header to switch between Guest, Student, and Admin views.
+When `VITE_USE_PLACEHOLDERS` is unset in local dev, the app runs in demo mode with bundled mock data and opens as a **Guest** — browse every public surface without an account. Student and Admin views require signing in; there is no role switcher in the UI.
 
 In production builds (`npm run build`), if Firebase client environment variables are present and `VITE_USE_PLACEHOLDERS` is unset, placeholder mode is automatically disabled so live Firestore is used.
 

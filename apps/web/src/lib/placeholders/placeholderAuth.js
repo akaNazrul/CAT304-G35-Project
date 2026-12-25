@@ -2,6 +2,9 @@ import { USE_PLACEHOLDERS } from './config.js';
 
 const ROLE_KEY = 'cs-careerprep-role';
 
+// Guests are the default signed-out view. This local preview role is only honoured in
+// placeholder mode during development and is used by tests to simulate a signed-in user;
+// there is no user-facing selector for it.
 export function getPreviewRole() {
   if (!USE_PLACEHOLDERS || !import.meta.env.DEV) return 'Guest';
   return localStorage.getItem(ROLE_KEY) || 'Guest';

@@ -26,7 +26,6 @@ const authServiceMocks = vi.hoisted(() => ({
 
 const placeholderConfigMocks = vi.hoisted(() => ({
   USE_PLACEHOLDERS: true,
-  PREVIEW_ROLES: ['Guest', 'Student', 'Admin'],
 }));
 
 vi.mock('firebase/functions', () => ({
