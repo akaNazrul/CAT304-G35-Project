@@ -69,8 +69,8 @@ export const parseEventFlyerOrCaptionInputSchema = z
  * Every downstream writer (Firestore batch) expects exactly this shape.
  */
 export const scrapedOpportunitySchema = z.object({
-  title: z.string().trim().min(4).max(100),
-  organizer: z.string().trim().min(2).max(80),
+  title: z.string().trim().min(4).max(120),
+  organizer: z.string().trim().min(2).max(100),
   category: z.enum(OPPORTUNITY_CATEGORIES),
   domainTag: z.enum(DOMAIN_TAGS),
   locationType: z.enum(LOCATION_TYPES),

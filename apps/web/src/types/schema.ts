@@ -10,6 +10,8 @@ export type LocationType = 'On-Site' | 'Hybrid' | 'Remote';
 export type CostType = 'Free' | 'Paid';
 export type Difficulty = 'Beginner' | 'Intermediate' | 'Advanced';
 export type OpportunityStatus = 'pending_review' | 'draft' | 'published' | 'archived';
+export type PublicationStatus = 'draft' | 'published' | 'archived';
+export type DomainTag = 'Web' | 'AI' | 'Cybersecurity' | 'Data' | 'Cloud';
 export type SourceType = 'admin' | 'organizer_submission' | 'web_scraper' | 'ig_ai_import';
 export type ParticipationStatus =
   | 'Saved'
@@ -36,7 +38,7 @@ export interface Opportunity {
   title: string;
   organizer: string;
   category: OpportunityCategory;
-  domainTag: string;
+  domainTag: DomainTag;
   locationType: LocationType;
   locationDetail: string;
   costType: CostType;
@@ -94,7 +96,7 @@ export interface LearningResource {
   thumbnailUrl: string | null;
   duration: string | null;
   url: string;
-  status: OpportunityStatus;
+  status: PublicationStatus;
 }
 
 export interface NewsAndOssItem {
@@ -105,7 +107,7 @@ export interface NewsAndOssItem {
   repoLanguage: string | null;
   difficultyTag: string | null;
   externalUrl: string;
-  status: OpportunityStatus;
+  status: PublicationStatus;
   publishedAt: Timestamp;
 }
 

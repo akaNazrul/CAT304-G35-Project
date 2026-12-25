@@ -16,6 +16,10 @@ const GEMINI_TIMEOUT_MS = 20_000;
 const FIRESTORE_TIMEOUT_MS = 10_000;
 const GEMINI_MAX_OUTPUT_TOKENS = 400;
 
+const IP_RATE_LIMIT_MAX_REQUESTS = 15;
+const IP_RATE_LIMIT_WINDOW_MS = 60_000;
+const ipRateLimitEntries = new Map();
+
 const MAX_CHAT_MESSAGE_CHARS = 500;
 const MAX_CHAT_HISTORY_TURNS = 6;
 const MAX_HISTORY_TURN_CHARS = 1200;
@@ -140,6 +144,40 @@ function formatDateMY(ms) {
   }).format(new Date(ms));
 }
 
+function getClientIp(req) {
+  const forwardedFor = req.headers?.['x-forwarded-for'];
+  if (typeof forwardedFor === 'string' && forwardedFor.trim()) {
+    return forwardedFor.split(',')[0].trim();
+  }
+  const realIp = req.headers?.['x-real-ip'];
+  if (typeof realIp === 'string' && realIp.trim()) {
+    return realIp.trim();
+  }
+  return req.socket?.remoteAddress || 'unknown';
+}
+
+function isIpRateLimited(req, nowMs = Date.now()) {
+  const ip = getClientIp(req);
+  const entry = ipRateLimitEntries.get(ip);
+
+  if (!entry || nowMs - entry.windowStart >= IP_RATE_LIMIT_WINDOW_MS) {
+    ipRateLimitEntries.set(ip, { windowStart: nowMs, count: 1 });
+  } else {
+    entry.count += 1;
+    if (entry.count > IP_RATE_LIMIT_MAX_REQUESTS) {
+      return true;
+    }
+  }
+
+  for (const [cachedIp, cachedEntry] of ipRateLimitEntries) {
+    if (nowMs - cachedEntry.windowStart >= IP_RATE_LIMIT_WINDOW_MS) {
+      ipRateLimitEntries.delete(cachedIp);
+    }
+  }
+
+  return false;
+}
+
 function cleanField(value, fallback = 'Not specified', maxLen = 80) {
   if (typeof value !== 'string') return fallback;
   const normalized = value.replace(/\s+/g, ' ').trim();
@@ -205,15 +243,7 @@ async function runFirestoreQuery(projectId, apiKey, structuredQuery) {
 async function fetchCareerGroundingContext(projectId, apiKey, nowMs = Date.now()) {
   const todayIso = formatDateMY(nowMs);
   if (!projectId) {
-    return {
-      contextText: [
-        `Reference date (Malaysia): ${todayIso}`,
-        'LIVE PLATFORM DATA is unavailable because FIREBASE_PROJECT_ID is not configured.',
-      ].join('\n'),
-      opportunitiesCount: 0,
-      careerPathsCount: 0,
-      learningResourcesCount: 0,
-    };
+    throw new Error('FIREBASE_PROJECT_ID is not configured.');
   }
 
   const publishedFilter = {
@@ -241,6 +271,14 @@ async function fetchCareerGroundingContext(projectId, apiKey, nowMs = Date.now()
       limit: MAX_RESOURCES_FETCH,
     }),
   ]);
+
+  if (
+    oppResult.status === 'rejected' &&
+    pathResult.status === 'rejected' &&
+    resResult.status === 'rejected'
+  ) {
+    throw new Error('All required Firestore grounding reads failed.');
+  }
 
   let opportunityLines = [];
   let pathLines = [];
@@ -488,6 +526,10 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST, OPTIONS');
     return res.status(405).json({ error: 'Method not allowed. Use POST.' });
+  }
+
+  if (isIpRateLimited(req)) {
+    return res.status(429).json({ error: 'Too many requests. Try again in a minute.' });
   }
 
   const body = parseRequestBody(req);
