@@ -222,11 +222,6 @@ export function HomePage() {
           <Link to="/news" className="tool-tile tool-tile--teal"><Mic /><strong>News and Open Source</strong><span>Tech news and beginner-friendly repositories.</span><span className="tool-tile__open">Open <ArrowRight size={15} /></span></Link>
         </div>
       </section>
-
-      <section className="home-cta">
-        <div><h2>Curated opportunities, updated by admins.</h2><p>Every listing is verified and maintained by CS CareerPrep administrators before students see it.</p></div>
-        <Button as={Link} to="/opportunities" variant="primary">Browse opportunities</Button>
-      </section>
     </div>
   );
 }
