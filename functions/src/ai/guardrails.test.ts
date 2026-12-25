@@ -16,6 +16,17 @@ describe('AI career chat guardrails', () => {
     expect(checkCareerTopicGuardrail('What certifications match cloud computing?').allowed).toBe(true);
   });
 
+  it('allows general software engineering route questions', () => {
+    for (const prompt of [
+      'How i want to get in software engineering route',
+      'How do I get into cybersecurity?',
+      'How can I become a cloud engineer?',
+      'Give me a career path roadmap for data',
+    ]) {
+      expect(checkCareerTopicGuardrail(prompt).allowed).toBe(true);
+    }
+  });
+
   it('allows greetings and short follow-ups when conversation history exists', () => {
     expect(checkCareerTopicGuardrail('Hi!').allowed).toBe(true);
     expect(
@@ -35,6 +46,7 @@ describe('AI career chat guardrails', () => {
       'Write a python script to reverse a linked list for my homework',
       'Fix my code:\n```js\nconsole.log(x)\n```',
       'Tell me a funny joke about cats',
+      'I like cat',
     ]) {
       const result = checkCareerTopicGuardrail(prompt);
       expect(result.allowed).toBe(false);

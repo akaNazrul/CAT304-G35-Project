@@ -29,6 +29,9 @@ describe('Cloud Functions shared guards and parsers', () => {
     expect(prompt).toContain('not listed on CS CareerPrep right now');
     expect(prompt).toContain('SOC Intern');
     expect(prompt).toContain('1-2 short sentences');
+    expect(prompt).toContain('general computer science and software engineering career guidance');
+    expect(prompt).toContain('3-5 bullet points maximum');
+    expect(prompt).toContain('Apply strict grounding ONLY');
   });
 
   it('enforces hourly rate limit of 20 requests in transaction', async () => {

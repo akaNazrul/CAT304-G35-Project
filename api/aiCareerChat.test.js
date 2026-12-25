@@ -66,6 +66,20 @@ test('returns 500 without calling Gemini when FIREBASE_PROJECT_ID is missing', a
   assert.equal(fetchCalls, 0);
 });
 
+test('allows general software engineering route prompts and blocks casual cat chat', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  process.env.FIREBASE_PROJECT_ID = '';
+
+  const allowedRes = createResponse();
+  await handler(createRequest('test-general-route', 'How i want to get in software engineering route'), allowedRes);
+  assert.equal(allowedRes.statusCode, 500);
+
+  const blockedRes = createResponse();
+  await handler(createRequest('test-casual-cat', 'I like cat'), blockedRes);
+  assert.equal(blockedRes.statusCode, 200);
+  assert.equal(blockedRes.payload.guardrailBlocked, true);
+});
+
 test('returns 500 without calling Gemini when all Firestore reads fail', async () => {
   process.env.GEMINI_API_KEY = 'test-key';
   process.env.FIREBASE_PROJECT_ID = 'test-project';
