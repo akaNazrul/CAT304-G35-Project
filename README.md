@@ -24,7 +24,7 @@ The app is a front-end-only preview. Choose Guest, Student, or Admin from the **
 | `apps/web/src/lib/placeholders/placeholderActions.js` | `placeholderAskAssistant` | Adam |
 | `apps/web/src/lib/placeholders/placeholderActions.js` | `placeholderAdminAction` | Haris |
 | `apps/web/src/lib/placeholders/placeholderActions.js` | `placeholderSaveAction` (tracker and profile preview) | Nazrul |
-| `apps/web/src/lib/placeholders/mock/mockData.ts` | `opportunities`, `careerPaths`, `learningResources`, `newsAndOssItems`, `pendingOpportunities` | Respective module owners |
+| `apps/web/src/lib/placeholders/mock/mockData.ts` | `opportunities`, `careerPaths`, `learningResources`, `newsAndOssItems`, `pendingOpportunities` | Aiman |
 
 Set `USE_PLACEHOLDERS` to `false` only after connecting the corresponding real data and action modules. Do not put API keys in the web client; secret-backed integrations belong in Cloud Functions.
 

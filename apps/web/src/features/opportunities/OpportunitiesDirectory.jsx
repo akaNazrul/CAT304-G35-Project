@@ -69,20 +69,52 @@ function FiltersPanel({ filters, onChange, onClear }) {
   );
 }
 
+const TRACK_TO_DOMAIN = {
+  'front-end-development': 'Web',
+  'software-engineering': 'Web',
+  'artificial-intelligence': 'AI',
+  cybersecurity: 'Cybersecurity',
+  'data-analytics': 'Data',
+  'cloud-computing': 'Cloud',
+};
+
+function getDomainsFromParams(searchParams) {
+  const raw = searchParams.get('domain') || searchParams.get('track') || '';
+  if (!raw) return [];
+  const mapped = TRACK_TO_DOMAIN[raw.toLowerCase()] || raw;
+  const validDomains = FACET_GROUPS[0].options; // ['Web', 'AI', 'Cybersecurity', 'Data', 'Cloud']
+  const match = validDomains.find((d) => d.toLowerCase() === mapped.toLowerCase());
+  return match ? [match] : [];
+}
+
 export function OpportunitiesDirectory({ initialData = null }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [queryText, setQueryText] = useState(() => searchParams.get('q') || '');
   const debouncedQuery = useDebouncedValue(queryText, 300);
   const [category, setCategory] = useState(() => searchParams.get('category') || '');
   const [sortBy, setSortBy] = useState('deadline');
-  const [filters, setFilters] = useState({ deadlineRange: 'all' });
   const [showFilters, setShowFilters] = useState(false);
 
+  // 1. Initialize filters with any ?domain= or ?track= from the URL
+  const [filters, setFilters] = useState(() => ({ 
+    deadlineRange: 'all',
+    domainTags: getDomainsFromParams(searchParams),
+  }));
+
+  // 2. Sync domainTags when URL searchParams change
   useEffect(() => {
     const nextQ = searchParams.get('q') || '';
     const nextCategory = searchParams.get('category') || '';
+    const nextDomains = getDomainsFromParams(searchParams);
     setQueryText(nextQ);
     setCategory(nextCategory);
+    setFilters((prev) => {
+      const prevDomains = prev.domainTags || [];
+      const unchanged =
+        prevDomains.length === nextDomains.length &&
+        prevDomains.every((value, index) => value === nextDomains[index]);
+      return unchanged ? prev : { ...prev, domainTags: nextDomains };
+    });
     setCursorStack([null]);
   }, [searchParams]);
 
@@ -138,13 +170,19 @@ export function OpportunitiesDirectory({ initialData = null }) {
     setCategory(nextCategory);
   };
 
+  // 3. Clear domain/track params too in clearFilters
   const clearFilters = () => {
     setCursorStack([null]);
     setFilters({ deadlineRange: 'all' });
     setCategory('');
     setQueryText('');
     setSortBy('deadline');
-    if (searchParams.get('q') || searchParams.get('category')) {
+    if (
+      searchParams.get('q') ||
+      searchParams.get('category') ||
+      searchParams.get('domain') ||
+      searchParams.get('track')
+    ) {
       setSearchParams({});
     }
   };

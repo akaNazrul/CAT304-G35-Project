@@ -407,6 +407,14 @@ function CareerPathOverview({ path, completedIds, onToggleStage }) {
               </Link>
             ))}
           </div>
+          <Button
+            as={Link}
+            to={`/opportunities?track=${path.slug}`}
+            variant="secondary"
+            style={{ marginTop: '0.75rem' }}
+          >
+            Explore {path.title} opportunities <ArrowRight size={15} />
+          </Button>
         </Card>
         <Card className="cert-card">
           <span className="eyebrow">Recommended certifications</span>
