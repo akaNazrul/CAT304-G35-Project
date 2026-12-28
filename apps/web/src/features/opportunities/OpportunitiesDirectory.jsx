@@ -5,6 +5,7 @@ import { Button, Card, Checkbox, EmptyState, ErrorState, Select, Skeleton } from
 import { OpportunityCard } from '../../components/domain.jsx';
 import { useApp } from '../../contexts/AppContext.jsx';
 import { isAdmin } from '../../lib/placeholders/placeholderAuth.js';
+import { sortOpportunitiesForProfile } from '../../lib/personalize.ts';
 import { fetchPublishedOpportunities, fetchSavedOpportunityIds } from './opportunityService.js';
 import { useDebouncedValue } from './useDebouncedValue.js';
 import './opportunities.css';
@@ -72,13 +73,13 @@ function FiltersPanel({ filters, onChange, onClear }) {
 }
 
 export function OpportunitiesDirectory({ initialData = null }) {
-  const { role } = useApp();
+  const { role, userProfile } = useApp();
   const [searchParams, setSearchParams] = useSearchParams();
   const [savedIds, setSavedIds] = useState(() => new Set());
   const [queryText, setQueryText] = useState(() => searchParams.get('q') || '');
   const debouncedQuery = useDebouncedValue(queryText, 300);
   const [category, setCategory] = useState(() => searchParams.get('category') || '');
-  const [sortBy, setSortBy] = useState('deadline');
+  const [sortBy, setSortBy] = useState('recommended');
   const [filters, setFilters] = useState({ deadlineRange: 'all' });
   const [showFilters, setShowFilters] = useState(false);
 
@@ -112,12 +113,16 @@ export function OpportunitiesDirectory({ initialData = null }) {
         costTypes: filters.costTypes || [],
         difficulties: filters.difficulties || [],
         deadlineRange: filters.deadlineRange || 'all',
-        sortBy,
+        sortBy: sortBy === 'updated' ? 'updated' : 'deadline',
         queryText: debouncedQuery,
         pageSize: 20,
         cursor: currentCursor,
       });
-      setItems(result.items);
+      const orderedItems =
+        sortBy === 'recommended'
+          ? sortOpportunitiesForProfile(result.items, userProfile)
+          : result.items;
+      setItems(orderedItems);
       setTotalCount(result.totalCount);
       setNextCursor(result.nextCursor);
       setHasMore(result.hasMore);
@@ -126,7 +131,7 @@ export function OpportunitiesDirectory({ initialData = null }) {
       setErrorMessage(error instanceof Error ? error.message : 'The listing service is unavailable. Try again later.');
       setStatus('error');
     }
-  }, [category, filters, sortBy, debouncedQuery, currentCursor]);
+  }, [category, filters, sortBy, debouncedQuery, currentCursor, userProfile]);
 
   useEffect(() => {
     loadOpportunities();
@@ -235,6 +240,7 @@ export function OpportunitiesDirectory({ initialData = null }) {
             setSortBy(event.target.value);
           }}
         >
+          <option value="recommended">Recommended for you</option>
           <option value="deadline">Closing soonest</option>
           <option value="updated">Recently updated</option>
         </select>

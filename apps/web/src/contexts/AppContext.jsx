@@ -11,6 +11,7 @@ export function AppProvider({ children }) {
   const [previewRole, updatePreviewRole] = useState(getPreviewRole);
   const [user, setUser] = useState(null);
   const [userProfile, setUserProfile] = useState(null);
+  const [tokenRole, setTokenRole] = useState('student');
   const [authLoading, setAuthLoading] = useState(() => isFirebaseConfigured());
   const [toast, setToast] = useState(null);
 
@@ -20,9 +21,10 @@ export function AppProvider({ children }) {
       return undefined;
     }
 
-    const unsubscribe = subscribeToAuthState(({ user: nextUser, profile }) => {
+    const unsubscribe = subscribeToAuthState(({ user: nextUser, profile, tokenRole: nextTokenRole }) => {
       setUser(nextUser);
       setUserProfile(profile);
+      setTokenRole(nextTokenRole === 'admin' ? 'admin' : 'student');
       setAuthLoading(false);
     });
 
@@ -46,6 +48,7 @@ export function AppProvider({ children }) {
       await signOutUser();
       setUser(null);
       setUserProfile(null);
+      setTokenRole('student');
       notify('Signed out', 'success');
       return;
     }
@@ -54,14 +57,17 @@ export function AppProvider({ children }) {
     notify('Signed out of preview', 'info');
   }, [user, changeRole, notify]);
 
-  const setSession = useCallback((nextUser, nextProfile) => {
+  const setSession = useCallback((nextUser, nextProfile, nextTokenRole = 'student') => {
     setUser(nextUser);
     setUserProfile(nextProfile);
+    setTokenRole(nextTokenRole === 'admin' ? 'admin' : 'student');
     setAuthLoading(false);
   }, []);
 
   const isAuthenticated = Boolean(user);
-  const role = isAuthenticated ? toUiRole(userProfile?.role) : previewRole;
+  // Security rules trust the Firebase Auth custom claim (request.auth.token.role == 'admin'),
+  // never the mutable Firestore users/{uid}.role document.
+  const role = isAuthenticated ? toUiRole(tokenRole) : previewRole;
 
   const value = useMemo(
     () => ({

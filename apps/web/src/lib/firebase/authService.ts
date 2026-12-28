@@ -20,6 +20,7 @@ import { getFirebaseAuth, getFirebaseDb, isFirebaseConfigured } from './client.t
 export interface AuthSessionResult {
   user: FirebaseUser;
   profile: User;
+  tokenRole: UserRole;
 }
 
 export interface ProfileOverrides {
@@ -95,6 +96,19 @@ export function mapAuthError(error: unknown): string {
   return 'Authentication failed. Please try again.';
 }
 
+/** Resolves the trusted role from the Firebase Auth ID token custom claim. */
+export async function resolveTokenRole(firebaseUser: FirebaseUser): Promise<UserRole> {
+  if (typeof firebaseUser.getIdTokenResult !== 'function') {
+    return 'student';
+  }
+  try {
+    const tokenResult = await firebaseUser.getIdTokenResult();
+    return tokenResult.claims?.role === 'admin' ? 'admin' : 'student';
+  } catch {
+    return 'student';
+  }
+}
+
 /** Reads the Firestore user profile at users/{uid}, or returns null if absent. */
 export async function getUserProfile(uid: string): Promise<User | null> {
   const db = getFirebaseDb();
@@ -145,8 +159,11 @@ export async function signInWithEmail({
   const { auth } = requireFirebaseServices();
   await applyPersistence(auth, keepSignedIn);
   const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
-  const profile = await ensureUserProfile(credential.user);
-  return { user: credential.user, profile };
+  const [profile, tokenRole] = await Promise.all([
+    ensureUserProfile(credential.user),
+    resolveTokenRole(credential.user),
+  ]);
+  return { user: credential.user, profile, tokenRole };
 }
 
 /** Creates a Firebase Auth account, sets displayName, and stores a student profile in Firestore. */
@@ -170,7 +187,8 @@ export async function createAccountWithEmail({
     interestTags,
     targetCareerSlug,
   });
-  return { user: credential.user, profile };
+  const tokenRole = await resolveTokenRole(credential.user);
+  return { user: credential.user, profile, tokenRole };
 }
 
 /** Signs in with Google popup and creates a Firestore profile for first-time users. */
@@ -187,7 +205,8 @@ export async function signInWithGoogle({
     interestTags,
     targetCareerSlug,
   });
-  return { user: credential.user, profile };
+  const tokenRole = await resolveTokenRole(credential.user);
+  return { user: credential.user, profile, tokenRole };
 }
 
 /** Sends a Firebase password reset email to the given address. */
@@ -230,7 +249,7 @@ export async function signOutUser(): Promise<void> {
 
 /** Subscribes to Firebase Auth state changes and resolves the corresponding Firestore profile. */
 export function subscribeToAuthState(
-  onChange: (state: { user: FirebaseUser | null; profile: User | null }) => void,
+  onChange: (state: { user: FirebaseUser | null; profile: User | null; tokenRole: UserRole }) => void,
 ): () => void {
   const auth = getFirebaseAuth();
   if (!isFirebaseConfigured() || !auth) {
@@ -241,19 +260,17 @@ export function subscribeToAuthState(
   return onAuthStateChanged(auth, async (firebaseUser) => {
     const invocation = ++latestInvocation;
     if (!firebaseUser) {
-      onChange({ user: null, profile: null });
+      onChange({ user: null, profile: null, tokenRole: 'student' });
       return;
     }
 
-    let profile: User | null = null;
-    try {
-      profile = await getUserProfile(firebaseUser.uid);
-    } catch {
-      profile = null;
-    }
+    const [profile, tokenRole] = await Promise.all([
+      getUserProfile(firebaseUser.uid).catch(() => null),
+      resolveTokenRole(firebaseUser),
+    ]);
 
     if (invocation === latestInvocation) {
-      onChange({ user: firebaseUser, profile });
+      onChange({ user: firebaseUser, profile, tokenRole });
     }
   });
 }

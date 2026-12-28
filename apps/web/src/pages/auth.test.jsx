@@ -36,6 +36,7 @@ function renderWithRoutes(initialEntry = '/sign-in') {
           <Route path="/create-account" element={<AuthPage create />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/tracker" element={<h1>Tracker destination</h1>} />
+          <Route path="/opportunities" element={<h1>Opportunities destination</h1>} />
         </Routes>
       </MemoryRouter>
     </AppProvider>,
@@ -95,7 +96,7 @@ describe('AuthPage and ProfilePage', () => {
     expect(await screen.findByRole('heading', { name: 'Tracker destination' })).toBeInTheDocument();
   });
 
-  it('creates an account with Step 2 onboarding preferences and handles Google and password reset', async () => {
+  it('creates an account with confirm password validation then shows Step 2 onboarding', async () => {
     const user = userEvent.setup();
     authServiceMocks.createAccountWithEmail.mockResolvedValue({
       user: { uid: 'u2', email: 'adam@usm.my', displayName: 'Adam' },
@@ -103,18 +104,33 @@ describe('AuthPage and ProfilePage', () => {
         fullName: 'Adam',
         email: 'adam@usm.my',
         role: 'student',
-        interestTags: ['Python', 'Cybersecurity', 'AI'],
-        targetCareerSlug: 'artificial-intelligence',
+        interestTags: [],
+        targetCareerSlug: '',
       },
+      tokenRole: 'student',
+    });
+    authServiceMocks.updateUserProfile.mockResolvedValue({
+      fullName: 'Adam',
+      email: 'adam@usm.my',
+      role: 'student',
+      interestTags: ['AI'],
+      targetCareerSlug: 'artificial-intelligence',
     });
 
     renderWithRoutes('/create-account');
 
-    await user.click(screen.getByRole('button', { name: 'AI' }));
-    await user.selectOptions(screen.getByLabelText('Target career (optional)'), 'artificial-intelligence');
-    await user.type(screen.getByLabelText('Email'), 'adam@usm.my');
     await user.type(screen.getByLabelText('Full name'), 'Adam');
+    await user.type(screen.getByLabelText('Email'), 'adam@usm.my');
     await user.type(screen.getByLabelText('Password'), 'password123');
+    await user.type(screen.getByLabelText('Confirm password'), 'different123');
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+
+    expect(await screen.findByText('Passwords do not match.')).toBeInTheDocument();
+    expect(authServiceMocks.createAccountWithEmail).not.toHaveBeenCalled();
+
+    const confirmInput = screen.getByLabelText(/^Confirm password/i);
+    await user.clear(confirmInput);
+    await user.type(confirmInput, 'password123');
     await user.click(screen.getByRole('button', { name: 'Create account' }));
 
     await waitFor(() =>
@@ -122,11 +138,23 @@ describe('AuthPage and ProfilePage', () => {
         expect.objectContaining({
           email: 'adam@usm.my',
           fullName: 'Adam',
-          interestTags: ['Python', 'Cybersecurity', 'AI'],
-          targetCareerSlug: 'artificial-intelligence',
         }),
       ),
     );
+
+    expect(await screen.findByRole('heading', { name: 'What do you want to get into?' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'AI' }));
+    await user.selectOptions(screen.getByLabelText('Target career (optional)'), 'artificial-intelligence');
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }));
+
+    await waitFor(() =>
+      expect(authServiceMocks.updateUserProfile).toHaveBeenCalledWith('u2', {
+        fullName: 'Adam',
+        interestTags: ['AI'],
+        targetCareerSlug: 'artificial-intelligence',
+      }),
+    );
+    expect(await screen.findByRole('heading', { name: 'Opportunities destination' })).toBeInTheDocument();
   });
 
   it('validates email before password reset and supports Google sign-in', async () => {
@@ -134,7 +162,8 @@ describe('AuthPage and ProfilePage', () => {
     authServiceMocks.sendPasswordReset.mockResolvedValue(undefined);
     authServiceMocks.signInWithGoogle.mockResolvedValue({
       user: { uid: 'g1', email: 'g@usm.my', displayName: 'Google User' },
-      profile: { fullName: 'Google User', email: 'g@usm.my', role: 'student', interestTags: [], targetCareerSlug: '' },
+      profile: { fullName: 'Google User', email: 'g@usm.my', role: 'student', interestTags: ['React'], targetCareerSlug: 'front-end-development' },
+      tokenRole: 'student',
     });
 
     renderWithRoutes('/sign-in');

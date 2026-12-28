@@ -55,9 +55,15 @@ export const signInSchema = z.object({
   password: z.string().min(8, 'Password must be at least 8 characters.'),
 });
 
-export const createAccountSchema = signInSchema.extend({
-  fullName: z.string().trim().min(2, 'Enter at least 2 characters.').max(80),
-});
+export const createAccountSchema = signInSchema
+  .extend({
+    fullName: z.string().trim().min(2, 'Enter at least 2 characters.').max(80),
+    confirmPassword: z.string().min(8, 'Confirm your password.'),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: 'Passwords do not match.',
+    path: ['confirmPassword'],
+  });
 
 export const profileUpdateSchema = z.object({
   fullName: z.string().trim().min(2, 'Enter at least 2 characters.').max(80),

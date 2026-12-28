@@ -19,6 +19,7 @@ import { subscribeToTrackerItems, updateTrackerItem } from '../lib/firebase/trac
 import { careerPaths as mockCareerPaths, learningResources as mockLearningResources, opportunities } from '../lib/placeholders/mock/mockData.ts';
 import { placeholderSaveAction } from '../lib/placeholders/placeholderActions.js';
 import { canTransitionStatus, getAvailableStatusTransitions } from '../lib/statusTransitions.ts';
+import { sortCareerPathsForProfile } from '../lib/personalize.ts';
 import { useApp } from '../contexts/AppContext.jsx';
 import './workspace.css';
 
@@ -305,6 +306,11 @@ export function PathwaysPage() {
     }
   };
 
+  const orderedPaths = useMemo(
+    () => sortCareerPathsForProfile(paths, userProfile),
+    [paths, userProfile],
+  );
+
   return (
     <div className="page-section">
       <div className="page-heading"><div className="page-heading__copy"><span className="eyebrow">Module 4 / Career pathways</span><h1>Pick a path, tick the stages</h1><p>Six roadmaps from first skills to portfolio projects. Set one as your target and your progress is saved.</p></div></div>
@@ -312,7 +318,7 @@ export function PathwaysPage() {
       listState === 'loading' ? <div className="path-card-grid">{[1, 2, 3, 4, 5, 6].map((item) => <Card className="skeleton-card" key={item}><Skeleton /><Skeleton /><Skeleton /></Card>)}</div> :
       listState === 'empty' ? <EmptyState title="No pathways are available">Seed careerPaths in Firestore to browse the six roadmaps.</EmptyState> :
       <div className="path-card-grid">
-        {paths.map((path, index) => {
+        {orderedPaths.map((path, index) => {
           const tone = ['cobalt', 'violet', 'lime', 'teal', 'yellow', 'coral'][index % 6];
           return <Card className={`path-card path-card--${tone}`} key={path.slug}>
             <div className="section-row"><Route size={21} /><Pill>{path.stages.length} stages</Pill></div>
@@ -326,7 +332,7 @@ export function PathwaysPage() {
       )}
       <div className="section-row"><h2>Explore career roadmaps</h2><Button as={Link} to="/learning" variant="secondary">Open learning hub <ArrowRight size={16} /></Button></div>
       <CareerPathOverview
-        path={paths.find((item) => item.slug === target) || paths[0]}
+        path={orderedPaths.find((item) => item.slug === target) || orderedPaths[0]}
         completedIds={completedIds}
         onToggleStage={handleToggleStage}
       />

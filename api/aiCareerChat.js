@@ -464,7 +464,7 @@ function setCorsHeaders(req, res) {
   const requestOrigin = typeof req.headers?.origin === 'string' ? req.headers.origin : '';
 
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
   if (allowedOrigins.length > 0) {
     if (requestOrigin && allowedOrigins.includes(requestOrigin)) {
@@ -482,6 +482,57 @@ function setCorsHeaders(req, res) {
 
   res.setHeader('Access-Control-Allow-Origin', '*');
   return true;
+}
+
+function extractBearerToken(req) {
+  const header = req.headers?.authorization || req.headers?.Authorization;
+  if (typeof header !== 'string') return '';
+  const match = header.match(/^Bearer\s+(.+)$/i);
+  return match ? match[1].trim() : '';
+}
+
+async function verifyFirebaseIdToken(idToken, apiKey) {
+  if (!idToken || !apiKey) return null;
+  try {
+    const endpoint = `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`;
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken }),
+      signal: AbortSignal.timeout(FIRESTORE_TIMEOUT_MS),
+    });
+    if (!response.ok) return null;
+    const data = await response.json();
+    const uid = data?.users?.[0]?.localId;
+    return typeof uid === 'string' && uid.length > 0 ? uid : null;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchUserProfileForChat(projectId, apiKey, uid, idToken) {
+  if (!projectId || !uid || !idToken) {
+    return { interestTags: [], targetCareerSlug: '' };
+  }
+  try {
+    const endpoint = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents/users/${encodeURIComponent(uid)}`;
+    const headers = { Authorization: `Bearer ${idToken}` };
+    if (apiKey) headers['x-goog-api-key'] = apiKey;
+    const response = await fetch(endpoint, {
+      method: 'GET',
+      headers,
+      signal: AbortSignal.timeout(FIRESTORE_TIMEOUT_MS),
+    });
+    if (!response.ok) return { interestTags: [], targetCareerSlug: '' };
+    const doc = decodeFirestoreDocument(await response.json());
+    const interestTags = Array.isArray(doc.interestTags)
+      ? doc.interestTags.filter((tag) => typeof tag === 'string' && tag.trim().length > 0).slice(0, 12)
+      : [];
+    const targetCareerSlug = typeof doc.targetCareerSlug === 'string' ? doc.targetCareerSlug.trim().slice(0, 60) : '';
+    return { interestTags, targetCareerSlug };
+  } catch {
+    return { interestTags: [], targetCareerSlug: '' };
+  }
 }
 
 function parseRequestBody(req) {
@@ -574,10 +625,27 @@ export default async function handler(req, res) {
 
   const projectId = String(process.env.FIREBASE_PROJECT_ID || '').trim();
   const firebaseWebApiKey = String(process.env.FIREBASE_WEB_API_KEY || '').trim();
+  const requireAuth = String(process.env.REQUIRE_AUTH || '').trim().toLowerCase() === 'true';
+
+  const idToken = extractBearerToken(req);
+  let verifiedUid = null;
+  if (idToken && firebaseWebApiKey) {
+    verifiedUid = await verifyFirebaseIdToken(idToken, firebaseWebApiKey);
+  }
+  if (requireAuth && !verifiedUid) {
+    return res.status(401).json({ error: 'Sign in required to use the AI Career Assistant.' });
+  }
 
   try {
-    const grounding = await fetchCareerGroundingContext(projectId, firebaseWebApiKey);
+    const [grounding, profile] = await Promise.all([
+      fetchCareerGroundingContext(projectId, firebaseWebApiKey),
+      verifiedUid
+        ? fetchUserProfileForChat(projectId, firebaseWebApiKey, verifiedUid, idToken)
+        : Promise.resolve({ interestTags: [], targetCareerSlug: '' }),
+    ]);
     const systemPrompt = buildCareerSystemPrompt({
+      interestTags: profile.interestTags,
+      targetCareerSlug: profile.targetCareerSlug,
       groundingContext: grounding.contextText,
     });
 

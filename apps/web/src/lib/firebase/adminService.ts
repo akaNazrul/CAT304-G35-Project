@@ -76,6 +76,7 @@ export async function saveYoutubeLearningResource(
     duration: string;
   },
   careerPathSlug = 'software-engineering',
+  skillLevel: 'Beginner' | 'Intermediate' | 'Advanced' = 'Beginner',
 ): Promise<string> {
   const db = getFirebaseDb();
   if (!db) throw new Error('Firebase is not configured.');
@@ -85,7 +86,7 @@ export async function saveYoutubeLearningResource(
     provider: video.channel,
     resourceType: 'YouTube',
     careerPathSlug,
-    skillLevel: 'Beginner',
+    skillLevel,
     isFree: true,
     thumbnailUrl: video.thumbnailUrl || null,
     duration: video.duration || null,

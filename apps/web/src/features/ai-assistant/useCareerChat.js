@@ -83,9 +83,14 @@ export function useCareerChat({ initialMessages = INITIAL_ASSISTANT_MESSAGES } =
 
       try {
         if (useVercelApi) {
+          const headers = { 'Content-Type': 'application/json' };
+          if (user && typeof user.getIdToken === 'function') {
+            const idToken = await user.getIdToken().catch(() => '');
+            if (idToken) headers.Authorization = `Bearer ${idToken}`;
+          }
           const response = await fetch(chatApiUrl, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers,
             body: JSON.stringify({ message: text, history }),
           });
           const payload = await response.json().catch(() => ({}));

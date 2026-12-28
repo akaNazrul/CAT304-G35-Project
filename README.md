@@ -1,17 +1,77 @@
 # CS CareerPrep
 
-Student-controlled workspace for discovering CS opportunities, tracking deadlines, following career roadmaps, and exploring AI-assisted career guidance.
+**CAT304 Group 35 — School of Computer Sciences, Universiti Sains Malaysia (USM)**  
+Academic Session 2026/2027 | Supervisor: Assoc. Prof. Dr. Wong Li Pei
 
-## Architecture & Mode
+CS CareerPrep is a centralized, student-controlled web platform for discovering Computer Science opportunities, tracking personal deadlines, exploring post-graduation career roadmaps, browsing curated learning resources and open-source projects, and consulting an AI Career Assistant.
 
-- **Frontend (`apps/web/`)**: React + Vite SPA styled with a custom neo-brutalist design system and Tailwind v4 tokens.
-- **Database & Auth**: Firebase Auth + Cloud Firestore (NoSQL document database), secured by `firestore.rules`.
-- **Content Curation**: Admin-curated only. Students and guests cannot submit events; only admins can add drafts, scrape public events, or import content via the Admin dashboard.
-- **Serverless Backends**:
-  - `functions/`: Firebase Cloud Functions (admin-only `onCall` functions for `setAdminRole`, `syncYouTubeResources`, `syncNewsAndOss`, `seedCareerPaths`, `seedCertificationGuides`, plus `aiCareerChat`, `parseEventFlyerOrCaption`, `scrapePublicEvents`, and `youtubeResourceSearch`).
-  - `api/aiCareerChat.js`: Standalone Vercel serverless function for the AI Career Assistant on the free Firebase Spark plan (also mounted locally at `/api/aiCareerChat` by Vite dev middleware).
+---
 
-## Run locally
+## 1. Problem Statements
+
+1. **Fragmented Opportunities & Deadline Management:** Internships, hackathons, CTFs, conferences, and certifications are scattered across portals and social media, causing students to miss registration deadlines.
+2. **Unclear Post-Graduation Career Pathways:** Students often struggle to map specific courses, certifications, and projects to target roles (Software Engineering, Data Analytics, Cybersecurity, Cloud Computing, Front-End Development, AI).
+3. **Limited Immediate Career Guidance:** Academic advisors cannot answer routine, interest-specific career exploration questions on demand.
+4. **Scattered Tech News, Beginner OSS & Governance:** Beginner-friendly open-source projects and curated AI/CS updates are hard to find without a moderated, administrator-curated platform.
+
+## 2. Project Objectives
+
+1. **Opportunity Discovery & Personal Tracker:** Searchable, filterable directory with countdown badges and student-declared participation statuses (`Saved`, `Exploring`, `Planning to apply`, `Registered`, `Completed`, `Not interested`).
+2. **Career Pathways & Learning Hub:** 6 structured roadmaps with trackable stages linked to curated courses, certifications, bootcamps, and YouTube tutorials.
+3. **Personal Interest Profile & AI Career Assistant:** Two-step account onboarding capturing interests and target career to personalize listings, roadmaps, and AI responses via a secure Node.js backend with official-source disclaimers.
+4. **Tech News, Open Source & Admin CMS:** Curated AI/CS news and Good First Issue repositories managed via a role-based Admin dashboard with publication lifecycle (`draft`, `published`, `archived`), immutable `auditLogs`, and summary analytics.
+
+**SDG Alignment:** SDG 4 (Quality Education — Targets 4.3, 4.4) and SDG 8 (Decent Work and Economic Growth).
+
+---
+
+## 3. Tech Stack
+
+| Layer | Technology |
+|---|---|
+| **Frontend** | React 19, Vite 7, React Router 7, Tailwind CSS v4 (Compiler Daylight neo-brutalist design tokens), `lucide-react`, `react-hook-form`, `zod` |
+| **Database & Auth** | Firebase Authentication (Email/Password + Google) & **Cloud Firestore** (NoSQL document store) secured by `firestore.rules` |
+| **Serverless Backend (Spark / \$0)** | Vercel Serverless Function (`api/aiCareerChat.js`) using Node.js, Firestore REST grounding, Firebase ID token verification, and Gemini REST API |
+| **Cloud Functions (Optional Blaze)** | `functions/` — TypeScript `onCall` functions (`aiCareerChat`, `parseEventFlyerOrCaption`, `scrapePublicEvents`, `youtubeResourceSearch`, `syncYouTubeResources`, `syncNewsAndOss`, `seedCareerPaths`, `seedCertificationGuides`, `setAdminRole`) |
+| **Testing & Quality** | Vitest, React Testing Library, Node test runner, Playwright, ESLint, Stylelint, HTMLHint, TypeScript (`tsc --noEmit`) |
+
+> **Database pivot note:** The initial proposal referenced a relational database. The implemented prototype uses **Cloud Firestore** to provide real-time `onSnapshot` tracker synchronization, unified Firebase Auth security rules, and zero-ops serverless deployment.
+
+---
+
+## 4. Folder Structure
+
+```text
+CAT304-G35-Project/
+├── api/                         # Vercel serverless Node.js AI endpoint + tests
+│   ├── aiCareerChat.js
+│   └── aiCareerChat.test.js
+├── apps/web/                    # React + Vite web application
+│   ├── index.html
+│   ├── public/                  # Static pages, manifest, favicon, style guide
+│   └── src/
+│       ├── components/          # Shared UI primitives, Layout, Header, Footer, ErrorBoundary
+│       ├── contexts/            # AppContext (Auth + custom claim role + toast notifications)
+│       ├── features/            # Domain modules (opportunities, ai-assistant, news-oss, admin)
+│       ├── lib/                 # Firebase services, schemas, countdown, dates, personalize.ts
+│       ├── pages/               # Home, Auth, Profile, Tracker, Pathways, Learning, News, Admin
+│       ├── styles/              # Compiler Daylight theme, base, layout, animations CSS
+│       └── types/schema.ts      # Single source of truth for Firestore types & enums
+├── functions/                   # Firebase Cloud Functions (TypeScript, Blaze plan)
+│   └── src/                     # AI, scrapers, flyer parser, YouTube search, audit helpers
+├── scripts/                     # Local Admin SDK seed & setAdminRole scripts
+│   ├── seed/                    # opportunities, careerPaths, learningResources, newsAndOss JSON + seed.ts
+│   └── setAdminRole.ts
+├── tests/rules/                 # Firestore Security Rules unit tests
+├── firebase.json                # Hosting, CSP headers, emulator & rules config
+├── firestore.rules              # Deny-by-default role & ownership security rules
+├── firestore.indexes.json       # Composite indexes for filtered queries
+└── .gitignore                   # Single root gitignore (secrets, .env*, build outputs)
+```
+
+---
+
+## 5. Run Locally
 
 ```powershell
 cd apps\web
@@ -19,47 +79,69 @@ npm install
 npm run dev
 ```
 
-When `VITE_USE_PLACEHOLDERS` is unset in local dev, the app runs in demo mode with bundled mock data and opens as a **Guest** — browse every public surface without an account. Student and Admin views require signing in; there is no role switcher in the UI.
+### Understanding `VITE_USE_PLACEHOLDERS`
+- **`VITE_USE_PLACEHOLDERS=false`** → Forces the app to use **live Firebase** (Auth, Cloud Firestore, real tracker sync, real admin moderation).
+- **`VITE_USE_PLACEHOLDERS=true`** → Forces **offline demo/mock data** (used by tests and UI previews).
+- **Unset:** Uses mock data in local dev (`npm run dev`), and automatically switches to live Firebase in production builds (`npm run build`) when Firebase env vars are present.
 
-In production builds (`npm run build`), if Firebase client environment variables are present and `VITE_USE_PLACEHOLDERS` is unset, placeholder mode is automatically disabled so live Firestore is used.
+---
 
-## Environment variables
+## 6. Environment Variables
 
-### Web client (`apps/web/.env.local` or hosting env)
-- `VITE_USE_PLACEHOLDERS` — `true` for offline demo/tests, `false` to force live Firebase.
-- `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`
-- `VITE_CHAT_API_URL` — optional Vercel endpoint URL (e.g. `https://your-app.vercel.app/api/aiCareerChat`). If omitted, the client calls the authenticated Firebase Cloud Function `aiCareerChat`.
+### Web client (`apps/web/.env.local`)
+- `VITE_USE_PLACEHOLDERS` (`true` or `false`)
+- `VITE_FIREBASE_API_KEY`
+- `VITE_FIREBASE_AUTH_DOMAIN`
+- `VITE_FIREBASE_PROJECT_ID`
+- `VITE_FIREBASE_STORAGE_BUCKET`
+- `VITE_FIREBASE_MESSAGING_SENDER_ID`
+- `VITE_FIREBASE_APP_ID`
+- `VITE_CHAT_API_URL` *(optional — Vercel endpoint e.g. `https://your-app.vercel.app/api/aiCareerChat`; if omitted, calls Firebase Cloud Function `aiCareerChat`)*
 
 ### Vercel AI endpoint (`api/aiCareerChat.js`)
-- `GEMINI_API_KEY` — Gemini API key (server-side only).
-- `FIREBASE_PROJECT_ID` — Firebase project ID for read-only Firestore grounding.
-- `ALLOWED_ORIGINS` — comma-separated list of allowed production origins (required in production; wildcard `*` is disabled in production).
-- `GEMINI_MODEL` — optional model override (defaults to `gemini-3.5-flash-lite`).
-- `FIREBASE_WEB_API_KEY` — optional Firebase Web API key.
+- `GEMINI_API_KEY` — Gemini API key (**server-side only**)
+- `FIREBASE_PROJECT_ID` — Firebase project ID for read-only Firestore grounding
+- `ALLOWED_ORIGINS` — Comma-separated allowed origins (required in production; wildcard `*` disabled in prod)
+- `FIREBASE_WEB_API_KEY` — Enables Firebase ID token verification & personalized `users/{uid}` reads
+- `REQUIRE_AUTH` — Set to `true` in production to reject unauthenticated AI requests (`401`)
+- `GEMINI_MODEL` — Optional override (default: `gemini-3.5-flash-lite`)
 
 ### Firebase Cloud Functions (`functions/`)
-- Secrets: `GEMINI_API_KEY`, `YOUTUBE_API_KEY` (via `firebase functions:secrets:set`).
-- Optional env var: `GEMINI_MODEL` (defaults to `gemini-3.5-flash-lite`).
+- Secrets via `firebase functions:secrets:set`: `GEMINI_API_KEY`, `YOUTUBE_API_KEY`
 
-## Routes
+> Never commit `.env*` files or `serviceAccountKey.json`. Both are excluded by the root `.gitignore`.
 
-`/`, `/sign-in`, `/create-account`, `/opportunities`, `/opportunities/:id`, `/tracker`, `/pathways`, `/pathways/:slug`, `/learning`, `/assistant`, `/news`, `/profile`, `/submit-opportunity` *(admin-only)*, and `/admin/{review,content,import,youtube,analytics,audit}`.
+---
 
-## Validation
+## 7. Key Routes & Access Control
 
-From `apps/web`:
+| Route | Access | Purpose |
+|---|---|---|
+| `/` | Public | Hero search, closing-soon deadlines, bento summary |
+| `/sign-in`, `/create-account` | Public | 2-step onboarding: Account (+ confirm password) → Interests & target career |
+| `/opportunities`, `/opportunities/:id` | Public | Search, facet filters, "Recommended for you" sorting, detail view |
+| `/pathways`, `/pathways/:slug`, `/learning` | Public (progress saved when signed in) | 6 career roadmaps (target sorted first) & curated learning hub |
+| `/news` | Public | Curated AI/CS news & beginner open-source repositories |
+| `/assistant` | Public / Signed in | Grounded AI Career Assistant + floating widget |
+| `/tracker` | Signed in | Personal board/list tracker (`Saved` → `Completed`), notes & reminders |
+| `/profile` | Signed in | Edit full name, interest tags, and target career |
+| `/submit-opportunity`, `/admin/*` | **Admin only** (Auth custom claim `role: 'admin'`) | Admin-curated drafts, review queue, content lifecycle, import, YouTube, analytics, audit log |
+
+---
+
+## 8. Validation & Testing
 
 ```powershell
-npm run lint
-npm run typecheck
-npm run test
-npm run build
-```
+# Frontend checks
+npm --prefix apps/web run typecheck
+npm --prefix apps/web run lint
+npm --prefix apps/web run test
+npm --prefix apps/web run build
 
-From `functions`:
+# Cloud Functions checks
+npm --prefix functions run lint
+npm --prefix functions run test
 
-```powershell
-npm run lint
-npm run test
-npm run build
+# Vercel AI endpoint tests
+node --test api/aiCareerChat.test.js
 ```

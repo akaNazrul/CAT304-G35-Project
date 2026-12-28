@@ -72,7 +72,7 @@ describe('authService', () => {
 
     expect(authMocks.setPersistence).toHaveBeenCalledWith(mockAuth, authMocks.browserSessionPersistence);
     expect(authMocks.signInWithEmailAndPassword).toHaveBeenCalledWith(mockAuth, 'student@usm.my', 'password123');
-    expect(result).toEqual({ user: fakeUser, profile: existingProfile });
+    expect(result).toEqual({ user: fakeUser, profile: existingProfile, tokenRole: 'student' });
   });
 
   it('creates an account, updates displayName, and stores a student Firestore profile', async () => {
@@ -105,8 +105,13 @@ describe('authService', () => {
     expect(result.profile.role).toBe('student');
   });
 
-  it('preserves existing admin role when signing in with Google', async () => {
-    const fakeUser = { uid: 'u3', email: 'admin@usm.my', displayName: 'Admin User' };
+  it('preserves existing admin role and reads trusted custom claim when signing in with Google', async () => {
+    const fakeUser = {
+      uid: 'u3',
+      email: 'admin@usm.my',
+      displayName: 'Admin User',
+      getIdTokenResult: vi.fn().mockResolvedValue({ claims: { role: 'admin' } }),
+    };
     const adminProfile = {
       fullName: 'Admin User',
       email: 'admin@usm.my',
@@ -123,6 +128,7 @@ describe('authService', () => {
 
     expect(firestoreMocks.setDoc).not.toHaveBeenCalled();
     expect(result.profile.role).toBe('admin');
+    expect(result.tokenRole).toBe('admin');
   });
 
   it('sends password reset email, updates profile without modifying role, and signs out', async () => {

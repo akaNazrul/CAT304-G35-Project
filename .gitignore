@@ -8,6 +8,10 @@ node_modules/
 apps/web/node_modules/
 apps/web/dist/
 functions/lib/
+functions/lib/**/*.js
+functions/lib/**/*.js.map
+typings/
+*.local
 apps/web/coverage/
 apps/web/playwright-report/
 apps/web/test-results/
@@ -21,3 +25,4 @@ functions/node_modules/
 apps/web/dist/
 serviceAccountKey.json
 graphify-out/
+CAT304-GROUP35-Extended-Proposal (2).md

@@ -117,3 +117,15 @@ test('returns 429 after 15 requests from the same IP in one minute', async () =>
     }
   }
 });
+
+test('returns 401 when REQUIRE_AUTH=true and no valid bearer token is provided', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  process.env.FIREBASE_PROJECT_ID = 'test-project';
+  process.env.REQUIRE_AUTH = 'true';
+
+  const res = createResponse();
+  await handler(createRequest('test-require-auth'), res);
+
+  assert.equal(res.statusCode, 401);
+  delete process.env.REQUIRE_AUTH;
+});

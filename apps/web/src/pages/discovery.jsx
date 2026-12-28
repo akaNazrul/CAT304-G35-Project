@@ -244,11 +244,13 @@ export function AuthPage({ create = false }) {
   const navigate = useNavigate();
   const { isAuthenticated, user, userProfile, setSession, setUserProfile, notify } = useApp();
   const [creating, setCreating] = useState(create);
-  const [selected, setSelected] = useState(['Python', 'Cybersecurity']);
+  const [step, setStep] = useState('account');
+  const [selected, setSelected] = useState([]);
   const [targetCareerSlug, setTargetCareerSlug] = useState('');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [keepSignedIn, setKeepSignedIn] = useState(true);
   const [fieldErrors, setFieldErrors] = useState({});
   const [authError, setAuthError] = useState('');
@@ -258,6 +260,7 @@ export function AuthPage({ create = false }) {
 
   useEffect(() => {
     setCreating(create);
+    setStep('account');
     setAuthError('');
     setFieldErrors({});
   }, [create]);
@@ -280,10 +283,13 @@ export function AuthPage({ create = false }) {
     );
   };
 
+  const needsOnboarding = (profile) =>
+    !profile?.interestTags?.length && !profile?.targetCareerSlug;
+
   const handleAuth = async (event) => {
     event.preventDefault();
     const schema = creating ? createAccountSchema : signInSchema;
-    const validation = schema.safeParse({ email, password, fullName });
+    const validation = schema.safeParse({ email, password, confirmPassword, fullName });
     if (!validation.success) {
       setFieldErrors(extractZodFieldErrors(validation.error));
       return;
@@ -295,6 +301,7 @@ export function AuthPage({ create = false }) {
     if (!isFirebaseConfigured()) {
       const result = await placeholderSignIn();
       notify(result.message);
+      setStep('interests');
       return;
     }
 
@@ -314,9 +321,14 @@ export function AuthPage({ create = false }) {
             password: validation.data.password,
             keepSignedIn,
           });
-      setSession(session.user, session.profile);
-      notify(creating ? 'Account created. Welcome to CS CareerPrep!' : 'Signed in successfully', 'success');
-      navigate('/tracker');
+      setSession(session.user, session.profile, session.tokenRole);
+      notify(creating ? 'Account created. Personalize your interests next!' : 'Signed in successfully', 'success');
+
+      if (creating || needsOnboarding(session.profile)) {
+        setStep('interests');
+      } else {
+        navigate('/tracker');
+      }
     } catch (error) {
       setAuthError(mapAuthError(error));
     } finally {
@@ -329,6 +341,7 @@ export function AuthPage({ create = false }) {
     if (!isFirebaseConfigured()) {
       const result = await placeholderSignIn();
       notify(result.message);
+      setStep('interests');
       return;
     }
 
@@ -339,9 +352,13 @@ export function AuthPage({ create = false }) {
         interestTags: selected,
         targetCareerSlug,
       });
-      setSession(session.user, session.profile);
+      setSession(session.user, session.profile, session.tokenRole);
       notify('Signed in with Google', 'success');
-      navigate('/tracker');
+      if (needsOnboarding(session.profile)) {
+        setStep('interests');
+      } else {
+        navigate('/tracker');
+      }
     } catch (error) {
       setAuthError(mapAuthError(error));
     } finally {
@@ -379,19 +396,20 @@ export function AuthPage({ create = false }) {
   const handleSavePreferences = async () => {
     if (!isAuthenticated || !user || !isFirebaseConfigured()) {
       notify('Interests selected. Create an account or sign in to save them.', 'info');
+      navigate('/opportunities');
       return;
     }
 
     setSavingPreferences(true);
     try {
       const updated = await updateUserProfile(user.uid, {
-        fullName: userProfile?.fullName || user.displayName || 'Student',
+        fullName: userProfile?.fullName || fullName.trim() || user.displayName || 'Student',
         interestTags: selected,
         targetCareerSlug,
       });
       if (updated) setUserProfile(updated);
-      notify('Preferences saved', 'success');
-      navigate('/tracker');
+      notify('Preferences saved. Showing matching listings first.', 'success');
+      navigate('/opportunities');
     } catch (error) {
       notify(mapAuthError(error), 'error');
     } finally {
@@ -400,52 +418,78 @@ export function AuthPage({ create = false }) {
   };
 
   return (
-    <div className="page-section">
+    <div className="page-section auth-page">
+      <div className="auth-stepper" aria-label="Account setup progress">
+        <Pill tone={step === 'account' ? 'cobalt' : 'lime'}>1. Account</Pill>
+        <span className="auth-stepper__line" aria-hidden="true" />
+        <Pill tone={step === 'interests' ? 'lime' : 'neutral'}>2. Interests</Pill>
+      </div>
       <span className="eyebrow">Module 3 / Account access</span>
-      <h1>{creating ? 'Create your account' : 'Sign in to track every deadline'}</h1>
-      <div className="auth-layout">
-        <Card className="auth-card">
-          <div className="auth-tabs" role="tablist" aria-label="Account action">
-            <button type="button" role="tab" aria-selected={!creating} className={!creating ? 'auth-tab auth-tab--active' : 'auth-tab'} onClick={() => switchMode(false)}>Sign in</button>
-            <button type="button" role="tab" aria-selected={creating} className={creating ? 'auth-tab auth-tab--active' : 'auth-tab'} onClick={() => switchMode(true)}>Create account</button>
-          </div>
-          <form className="form-stack" onSubmit={handleAuth} noValidate>
-            <Input label="Email" id="auth-email" type="email" placeholder="you@student.usm.my" value={email} onChange={(event) => setEmail(event.target.value)} error={fieldErrors.email} required />
-            {creating && <Input label="Full name" id="auth-name" placeholder="Your name" value={fullName} onChange={(event) => setFullName(event.target.value)} error={fieldErrors.fullName} required />}
-            <Input label="Password" id="auth-password" type="password" placeholder="At least 8 characters" value={password} onChange={(event) => setPassword(event.target.value)} error={fieldErrors.password} minLength={8} required />
-            {!creating && (
-              <div className="auth-inline">
-                <Checkbox label="Keep me signed in" checked={keepSignedIn} onChange={(event) => setKeepSignedIn(event.target.checked)} />
-                <a href="#forgot" aria-disabled={resetSending || undefined} onClick={handleForgotPassword}>
-                  {resetSending ? 'Sending...' : 'Forgot password?'}
-                </a>
+      <h1>
+        {step === 'interests'
+          ? 'What do you want to get into?'
+          : creating
+            ? 'Create your account'
+            : 'Sign in to track every deadline'}
+      </h1>
+      <div className="auth-layout auth-layout--single">
+        {step === 'account' ? (
+          <Card className="auth-card">
+            <div className="auth-tabs" role="tablist" aria-label="Account action">
+              <button type="button" role="tab" aria-selected={!creating} className={!creating ? 'auth-tab auth-tab--active' : 'auth-tab'} onClick={() => switchMode(false)}>Sign in</button>
+              <button type="button" role="tab" aria-selected={creating} className={creating ? 'auth-tab auth-tab--active' : 'auth-tab'} onClick={() => switchMode(true)}>Create account</button>
+            </div>
+            <form className="form-stack" onSubmit={handleAuth} noValidate>
+              {creating && <Input label="Full name" id="auth-name" placeholder="Your name" value={fullName} onChange={(event) => setFullName(event.target.value)} error={fieldErrors.fullName} required />}
+              <Input label="Email" id="auth-email" type="email" placeholder="you@student.usm.my" value={email} onChange={(event) => setEmail(event.target.value)} error={fieldErrors.email} required />
+              <Input label="Password" id="auth-password" type="password" placeholder="At least 8 characters" value={password} onChange={(event) => setPassword(event.target.value)} error={fieldErrors.password} minLength={8} required />
+              {creating && (
+                <Input
+                  label="Confirm password"
+                  id="auth-confirm-password"
+                  type="password"
+                  placeholder="Re-enter your password"
+                  value={confirmPassword}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
+                  error={fieldErrors.confirmPassword}
+                  minLength={8}
+                  required
+                />
+              )}
+              {!creating && (
+                <div className="auth-inline">
+                  <Checkbox label="Keep me signed in" checked={keepSignedIn} onChange={(event) => setKeepSignedIn(event.target.checked)} />
+                  <a href="#forgot" aria-disabled={resetSending || undefined} onClick={handleForgotPassword}>
+                    {resetSending ? 'Sending...' : 'Forgot password?'}
+                  </a>
+                </div>
+              )}
+              <Button type="submit" variant="primary" loading={submitting}>{creating ? 'Create account' : 'Sign in'} <ArrowRight size={17} /></Button>
+            </form>
+            <div className="or-divider"><span>or</span></div>
+            <Button variant="secondary" className="full-width" loading={submitting} onClick={handleGoogleSignIn}>Continue with Google</Button>
+            {authError && (
+              <div className="auth-error" role="alert">
+                <p>{authError}</p>
               </div>
             )}
-            <Button type="submit" variant="primary" loading={submitting}>{creating ? 'Create account' : 'Sign in'} <ArrowRight size={17} /></Button>
-          </form>
-          <div className="or-divider"><span>or</span></div>
-          <Button variant="secondary" className="full-width" loading={submitting} onClick={handleGoogleSignIn}>Continue with Google</Button>
-          {authError && (
-            <div className="auth-error" role="alert">
-              <p>{authError}</p>
+          </Card>
+        ) : (
+          <Card className="interest-card">
+            <div className="section-row"><Pill tone="lime">Step 2 of 2</Pill><span className="sample-note">{isAuthenticated ? 'Saved to profile' : 'Included on sign up'}</span></div>
+            <p>Pick your interests. The dashboard, opportunities directory, roadmaps, and AI assistant use them to show relevant items first.</p>
+            <div className="interest-chips">{interestOptions.map((interest, index) => <button type="button" key={interest} onClick={() => toggleInterest(interest)} className={`interest-chip interest-chip--${['cobalt', 'yellow', 'coral', 'teal', 'violet', 'lime'][index]} ${selected.includes(interest) ? 'interest-chip--selected' : ''}`} aria-pressed={selected.includes(interest)}>{interest}</button>)}</div>
+            <Select label="Target career (optional)" value={targetCareerSlug} onChange={(event) => setTargetCareerSlug(event.target.value)}>
+              <option value="">Not sure yet</option>
+              {careerPaths.map((path) => <option key={path.slug} value={path.slug}>{path.title}</option>)}
+            </Select>
+            <div className="interest-actions">
+              <Button variant="lime" loading={savingPreferences} onClick={handleSavePreferences}>Save and continue <ArrowRight size={17} /></Button>
+              <Button variant="secondary" onClick={() => navigate(isAuthenticated ? '/tracker' : '/opportunities')}>Skip for now</Button>
             </div>
-          )}
-        </Card>
-        <Card className="interest-card">
-          <div className="section-row"><Pill tone="lime">Step 2 of 2</Pill><span className="sample-note">{isAuthenticated ? 'Saved to profile' : 'Included on sign up'}</span></div>
-          <h2>What do you want to get into?</h2>
-          <p>Pick your interests. The dashboard and AI assistant use them to suggest what to look at first.</p>
-          <div className="interest-chips">{interestOptions.map((interest, index) => <button type="button" key={interest} onClick={() => toggleInterest(interest)} className={`interest-chip interest-chip--${['cobalt', 'yellow', 'coral', 'teal', 'violet', 'lime'][index]} ${selected.includes(interest) ? 'interest-chip--selected' : ''}`} aria-pressed={selected.includes(interest)}>{interest}</button>)}</div>
-          <Select label="Target career (optional)" value={targetCareerSlug} onChange={(event) => setTargetCareerSlug(event.target.value)}>
-            <option value="">Not sure yet</option>
-            {careerPaths.map((path) => <option key={path.slug} value={path.slug}>{path.title}</option>)}
-          </Select>
-          <div className="interest-actions">
-            <Button variant="lime" loading={savingPreferences} onClick={handleSavePreferences}>Save and continue <ArrowRight size={17} /></Button>
-            <Button variant="secondary" onClick={() => navigate(isAuthenticated ? '/tracker' : '/opportunities')}>Skip for now</Button>
-          </div>
-          <hr className="divider" /><p className="muted"><ShieldCheck size={18} aria-hidden="true" /> Your tracker and notes are private to your account.</p>
-        </Card>
+            <hr className="divider" /><p className="muted"><ShieldCheck size={18} aria-hidden="true" /> Your tracker and notes are private to your account.</p>
+          </Card>
+        )}
       </div>
     </div>
   );
@@ -509,7 +553,7 @@ export function ProfilePage() {
   const email = userProfile?.email || user?.email || 'student@example.test';
 
   return (
-    <div className="page-section">
+    <div className="page-section profile-page">
       <PageIntro eyebrow="Your profile" title="Interests and target career" description="These preferences personalize the dashboard and AI assistant." />
       <Card className="profile-card">
         <form className="form-stack" onSubmit={handleSave} noValidate>

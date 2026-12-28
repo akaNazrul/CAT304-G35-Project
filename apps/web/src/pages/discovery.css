@@ -306,6 +306,40 @@
   gap: 1.4rem;
 }
 
+.auth-page {
+  width: 100%;
+  max-width: 560px;
+  justify-items: center;
+  margin-inline: auto;
+  text-align: center;
+}
+
+.auth-page > .auth-layout {
+  width: 100%;
+  text-align: left;
+}
+
+.auth-layout--single {
+  width: 100%;
+  max-width: 560px;
+  grid-template-columns: minmax(0, 1fr);
+  margin-inline: auto;
+}
+
+.auth-stepper {
+  display: inline-flex;
+  align-items: center;
+  justify-self: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.auth-stepper__line {
+  width: 28px;
+  height: 2px;
+  background: var(--color-ink);
+}
+
 .auth-card,
 .interest-card,
 .submission-card,
@@ -411,7 +445,10 @@
   cursor: pointer;
 }
 
-.interest-chip--selected { background: var(--color-lime); }
+.interest-chip--selected {
+  background: var(--color-lime);
+  box-shadow: inset 0 0 0 2px var(--color-ink);
+}
 .interest-chip--cobalt { background: var(--color-cobalt); }
 .interest-chip--yellow { background: var(--color-yellow); }
 .interest-chip--coral { background: var(--color-coral); }
@@ -501,8 +538,24 @@
   color: #55554f;
 }
 
-.profile-card {
+.profile-page {
+  width: 100%;
   max-width: 720px;
+  justify-items: center;
+  margin-inline: auto;
+}
+
+.profile-page .page-heading,
+.profile-page .page-heading__copy {
+  width: 100%;
+  justify-items: center;
+  text-align: center;
+}
+
+.profile-card {
+  width: 100%;
+  max-width: 720px;
+  margin-inline: auto;
 }
 
 .sr-only {

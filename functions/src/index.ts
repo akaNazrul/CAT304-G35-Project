@@ -4,6 +4,7 @@ import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import { requireAdmin } from './shared/auth.js';
+import { writeAuditLog } from './shared/audit.js';
 import { setAdminRoleRequestSchema } from './shared/validate.js';
 
 if (!getApps().length) {
@@ -81,7 +82,7 @@ const PATH_QUERIES: Record<string, LevelQuery[]> = {
 export const syncYouTubeResources = onCall(
   { secrets: [youtubeApiKey] },
   async (request) => {
-    requireAdmin(request);
+    const admin = requireAdmin(request);
     const apiKey = youtubeApiKey.value();
     const batch = db.batch();
     let count = 0;
@@ -118,13 +119,20 @@ export const syncYouTubeResources = onCall(
     }
 
     await batch.commit();
+    await writeAuditLog(db, {
+      adminUid: admin.uid,
+      adminEmail: admin.email,
+      action: 'PUBLISH',
+      targetCollection: 'learningResources',
+      targetId: `sync-youtube-${count}`,
+    });
     return { ok: true, synced: count };
   }
 );
 
 // 2. Pull tech news (Dev.to) & OSS repos (GitHub) -> Firestore 'newsAndOss' (admin only)
 export const syncNewsAndOss = onCall(async (request) => {
-  requireAdmin(request);
+  const admin = requireAdmin(request);
   const batch = db.batch();
   let count = 0;
 
@@ -176,6 +184,13 @@ export const syncNewsAndOss = onCall(async (request) => {
   }
 
   await batch.commit();
+  await writeAuditLog(db, {
+    adminUid: admin.uid,
+    adminEmail: admin.email,
+    action: 'PUBLISH',
+    targetCollection: 'newsAndOss',
+    targetId: `sync-news-oss-${count}`,
+  });
   return { ok: true, synced: count };
 });
 
@@ -189,7 +204,7 @@ const stage = (slug: string, order: number, title: string, skills: string[]) => 
 });
 
 export const seedCareerPaths = onCall(async (request) => {
-  requireAdmin(request);
+  const admin = requireAdmin(request);
   const paths = [
     {
       title: 'Software Engineering',
@@ -282,12 +297,19 @@ export const seedCareerPaths = onCall(async (request) => {
     batch.set(db.collection('careerPaths').doc(path.slug), path);
   }
   await batch.commit();
+  await writeAuditLog(db, {
+    adminUid: admin.uid,
+    adminEmail: admin.email,
+    action: 'PUBLISH',
+    targetCollection: 'careerPaths',
+    targetId: `seed-career-paths-${paths.length}`,
+  });
   return { ok: true, seeded: paths.length };
 });
 
 // 4. Seed Certification Guides -> Firestore 'learningResources' (admin only)
 export const seedCertificationGuides = onCall(async (request) => {
-  requireAdmin(request);
+  const admin = requireAdmin(request);
   const certs = [
     {
       id: 'cert-aws-developer',
@@ -413,5 +435,12 @@ export const seedCertificationGuides = onCall(async (request) => {
   }
 
   await batch.commit();
+  await writeAuditLog(db, {
+    adminUid: admin.uid,
+    adminEmail: admin.email,
+    action: 'PUBLISH',
+    targetCollection: 'learningResources',
+    targetId: `seed-certs-${certs.length}`,
+  });
   return { ok: true, seeded: certs.length };
 });

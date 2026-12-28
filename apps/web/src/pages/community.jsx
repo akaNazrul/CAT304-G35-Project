@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Bot, Pencil, Play, Plus, RefreshCw, Search, Send, ShieldCheck } from 'lucide-react';
-import { doc, setDoc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { Link } from 'react-router-dom';
 import { Button, Card, EmptyState, ErrorState, Input, Pill, Select, Skeleton } from '../components/ui.jsx';
@@ -23,7 +22,8 @@ import {
   transitionOpportunityStatus,
   updateOpportunityDetails,
 } from '../features/opportunities/opportunityService.js';
-import { getFirebaseDb, getFirebaseFunctions, isFirebaseConfigured } from '../lib/firebase.js';
+import { saveYoutubeLearningResource } from '../lib/firebase/adminService.ts';
+import { getFirebaseFunctions, isFirebaseConfigured } from '../lib/firebase.js';
 import { USE_PLACEHOLDERS } from '../lib/placeholders/config.js';
 import { careerPaths } from '../lib/placeholders/mock/mockData.ts';
 import { OPPORTUNITY_CATEGORIES } from '../types/schema.ts';
@@ -183,7 +183,7 @@ function formatAuditTimestamp(timestamp) {
 }
 
 export function AdminPage({ section }) {
-  const { notify } = useApp();
+  const { notify, user } = useApp();
   const [adminItems, setAdminItems] = useState([]);
   const [counts, setCounts] = useState({
     pending_review: 0,
@@ -339,25 +339,18 @@ export function AdminPage({ section }) {
       await runPlaceholderAction('youtube-save-placeholder', { videoId: video.videoId });
       return;
     }
-    const db = getFirebaseDb();
-    if (!db) {
-      notify('Firestore is not initialized.', 'error');
+    if (!user?.uid) {
+      notify('Admin sign in is required to save tutorials.', 'error');
       return;
     }
     setYtSavingId(video.videoId);
     try {
-      await setDoc(doc(db, 'learningResources', `yt-${video.videoId}`), {
-        title: video.title,
-        provider: video.channel,
-        resourceType: 'YouTube',
-        careerPathSlug: ytTrack,
-        skillLevel: ytLevel,
-        isFree: true,
-        thumbnailUrl: video.thumbnailUrl || null,
-        duration: video.duration || 'Video',
-        url: `https://www.youtube.com/watch?v=${video.videoId}`,
-        status: 'published',
-      });
+      await saveYoutubeLearningResource(
+        { uid: user.uid, email: user.email || '' },
+        video,
+        ytTrack,
+        ytLevel,
+      );
       notify(`Saved "${video.title}" to Learning Hub.`, 'success');
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Could not save tutorial.', 'error');
