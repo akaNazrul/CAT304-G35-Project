@@ -17,10 +17,10 @@ describe('OpportunityCard', () => {
     localStorage.removeItem('cs-careerprep-role');
   });
 
-  it('shows sample opportunity details and an accessible save action', () => {
+  it('shows opportunity details and an accessible save action', () => {
     render(<MemoryRouter><AppProvider><OpportunityCard opportunity={opportunities[0]} /></AppProvider></MemoryRouter>);
-    expect(screen.getByRole('heading', { name: 'Campus Build Sprint' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save Campus Build Sprint' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Software Engineering Intern (Backend & Cloud)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save Software Engineering Intern (Backend & Cloud)' })).toBeInTheDocument();
   });
 
   it('toggles saved and unsaved bookmark state for signed-in students', async () => {
@@ -29,16 +29,16 @@ describe('OpportunityCard', () => {
 
     render(<MemoryRouter><AppProvider><OpportunityCard opportunity={opportunities[0]} /></AppProvider></MemoryRouter>);
 
-    const saveButton = screen.getByRole('button', { name: 'Save Campus Build Sprint' });
+    const saveButton = screen.getByRole('button', { name: 'Save Software Engineering Intern (Backend & Cloud)' });
     await user.click(saveButton);
 
-    const unsaveButton = await screen.findByRole('button', { name: 'Unsave Campus Build Sprint' });
+    const unsaveButton = await screen.findByRole('button', { name: 'Unsave Software Engineering Intern (Backend & Cloud)' });
     expect(unsaveButton).toHaveAttribute('aria-pressed', 'true');
     expect(unsaveButton).toHaveClass('opportunity-card__bookmark--saved');
 
     await user.click(unsaveButton);
 
-    const revertedButton = await screen.findByRole('button', { name: 'Save Campus Build Sprint' });
+    const revertedButton = await screen.findByRole('button', { name: 'Save Software Engineering Intern (Backend & Cloud)' });
     expect(revertedButton).toHaveAttribute('aria-pressed', 'false');
     expect(revertedButton).not.toHaveClass('opportunity-card__bookmark--saved');
   });

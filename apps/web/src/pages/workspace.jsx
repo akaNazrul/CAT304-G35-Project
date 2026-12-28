@@ -24,11 +24,11 @@ import { useApp } from '../contexts/AppContext.jsx';
 import './workspace.css';
 
 const initialItems = [
-  { opportunityId: 'sample-summit', participationStatus: 'Saved', personalNotes: '', reminderDate: '' },
-  { opportunityId: 'sample-internship', participationStatus: 'Exploring', personalNotes: 'Review the sample role requirements.', reminderDate: '' },
-  { opportunityId: 'sample-hackathon', participationStatus: 'Planning to apply', personalNotes: 'Prepare a project idea with the team.', reminderDate: '' },
-  { opportunityId: 'sample-ctf', participationStatus: 'Registered', personalNotes: '', reminderDate: '' },
-  { opportunityId: 'sample-cert', participationStatus: 'Completed', personalNotes: 'Example completion note.', reminderDate: '' },
+  { opportunityId: 'seed-opp-16', participationStatus: 'Saved', personalNotes: '', reminderDate: '' },
+  { opportunityId: 'seed-opp-01', participationStatus: 'Exploring', personalNotes: 'Review backend and cloud role requirements.', reminderDate: '' },
+  { opportunityId: 'seed-opp-09', participationStatus: 'Planning to apply', personalNotes: 'Prepare a project idea with the team.', reminderDate: '' },
+  { opportunityId: 'seed-opp-12', participationStatus: 'Registered', personalNotes: '', reminderDate: '' },
+  { opportunityId: 'seed-opp-21', participationStatus: 'Completed', personalNotes: 'Completed AWS Cloud Practitioner prep notes.', reminderDate: '' },
 ];
 
 const columns = ['Saved', 'Exploring', 'Planning to apply', 'Registered', 'Completed'];
@@ -53,7 +53,7 @@ export function TrackerPage() {
   const liveMode = Boolean(firebaseReady && user);
 
   const [items, setItems] = useState(() => (liveMode ? [] : initialItems));
-  const [selectedId, setSelectedId] = useState(() => (liveMode ? '' : 'sample-hackathon'));
+  const [selectedId, setSelectedId] = useState(() => (liveMode ? '' : 'seed-opp-09'));
   const [view, setView] = useState('Board');
   const [listState, setListState] = useState(() => (liveMode ? 'loading' : 'loaded'));
   const [saving, setSaving] = useState(false);

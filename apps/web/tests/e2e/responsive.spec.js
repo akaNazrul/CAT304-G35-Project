@@ -7,7 +7,7 @@ const routes = [
   '/sign-in',
   '/create-account',
   '/opportunities',
-  '/opportunities/sample-hackathon',
+  '/opportunities/seed-opp-09',
   '/submit-opportunity',
   '/tracker',
   '/pathways',

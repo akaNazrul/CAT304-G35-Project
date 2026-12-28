@@ -172,11 +172,11 @@ describe('scrapePublicEvents & schemas', () => {
     expect(invalid.success).toBe(false);
   });
 
-  it('validates all 52 seed opportunities across all 5 categories and 5 domain tags with zero emojis', () => {
+  it('validates all 27 seed opportunities across all 5 categories and 5 domain tags with zero emojis or placeholder URLs', () => {
     const seedPath = resolve(here, '../../../scripts/seed/opportunities.json');
     const rawItems = JSON.parse(readFileSync(seedPath, 'utf8')) as Array<Record<string, string>>;
 
-    expect(rawItems).toHaveLength(52);
+    expect(rawItems).toHaveLength(27);
 
     const seenCategories = new Set<string>();
     const seenDomains = new Set<string>();
@@ -194,6 +194,7 @@ describe('scrapePublicEvents & schemas', () => {
       expect(parsed.success, `Failed validation for: ${item.title}`).toBe(true);
       expect(SOURCE_TYPES).toContain(item.sourceType);
       expect(OPPORTUNITY_STATUSES).toContain(item.status);
+      expect(new URL(item.externalUrl).hostname).not.toMatch(/(^|\.)example\.(com|org|net)$/i);
       expect(/\p{Extended_Pictographic}/u.test(`${item.title} ${item.description}`)).toBe(false);
       expect(/<[^>]+>/.test(`${item.title} ${item.description}`)).toBe(false);
 
@@ -205,11 +206,11 @@ describe('scrapePublicEvents & schemas', () => {
     expect([...seenDomains].sort()).toEqual([...DOMAIN_TAGS].sort());
   });
 
-  it('validates all 18 seed newsAndOss items against Firestore rule constraints with zero emojis', () => {
+  it('validates all 12 seed newsAndOss items against Firestore rule constraints with zero emojis or placeholder URLs', () => {
     const newsSeedPath = resolve(here, '../../../scripts/seed/newsAndOss.json');
     const items = JSON.parse(readFileSync(newsSeedPath, 'utf8')) as Array<Record<string, unknown>>;
 
-    expect(items).toHaveLength(18);
+    expect(items).toHaveLength(12);
     for (const item of items) {
       expect(['news', 'oss']).toContain(item.entryType);
       expect(typeof item.title).toBe('string');
@@ -220,6 +221,7 @@ describe('scrapePublicEvents & schemas', () => {
       expect((item.summary as string).length).toBeLessThanOrEqual(1500);
       expect(Array.isArray(item.techTags)).toBe(true);
       expect(String(item.externalUrl)).toMatch(/^https?:\/\/.+/);
+      expect(new URL(String(item.externalUrl)).hostname).not.toMatch(/(^|\.)example\.(com|org|net)$/i);
       expect(
         item.publishedAt
           ? Number.isNaN(new Date(String(item.publishedAt)).getTime())
