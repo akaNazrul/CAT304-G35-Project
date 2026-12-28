@@ -11,6 +11,7 @@ const firebaseClientMocks = vi.hoisted(() => ({
 }));
 
 const authServiceMocks = vi.hoisted(() => ({
+  completeGoogleRedirectSignIn: vi.fn().mockResolvedValue(null),
   createAccountWithEmail: vi.fn(),
   mapAuthError: vi.fn((error) => error?.message || 'Authentication failed.'),
   sendPasswordReset: vi.fn(),

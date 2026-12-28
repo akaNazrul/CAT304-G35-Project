@@ -462,9 +462,21 @@ function isProductionRuntime() {
 function setCorsHeaders(req, res) {
   const allowedOrigins = getAllowedOrigins();
   const requestOrigin = typeof req.headers?.origin === 'string' ? req.headers.origin : '';
+  const host = typeof req.headers?.host === 'string' ? req.headers.host : '';
+  const isSameHost = Boolean(
+    requestOrigin &&
+      host &&
+      (requestOrigin === `https://${host}` || requestOrigin === `http://${host}`),
+  );
 
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+
+  if (isSameHost) {
+    res.setHeader('Access-Control-Allow-Origin', requestOrigin);
+    res.setHeader('Vary', 'Origin');
+    return true;
+  }
 
   if (allowedOrigins.length > 0) {
     if (requestOrigin && allowedOrigins.includes(requestOrigin)) {

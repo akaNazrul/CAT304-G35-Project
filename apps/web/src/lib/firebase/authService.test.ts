@@ -7,12 +7,14 @@ const authMocks = vi.hoisted(() => ({
   browserLocalPersistence: { type: 'LOCAL' },
   browserSessionPersistence: { type: 'SESSION' },
   createUserWithEmailAndPassword: vi.fn(),
-  GoogleAuthProvider: vi.fn(() => ({ providerId: 'google.com' })),
+  getRedirectResult: vi.fn().mockResolvedValue(null),
+  GoogleAuthProvider: vi.fn(() => ({ providerId: 'google.com', setCustomParameters: vi.fn() })),
   onAuthStateChanged: vi.fn(),
   sendPasswordResetEmail: vi.fn(),
   setPersistence: vi.fn(),
   signInWithEmailAndPassword: vi.fn(),
   signInWithPopup: vi.fn(),
+  signInWithRedirect: vi.fn().mockResolvedValue(undefined),
   signOut: vi.fn(),
   updateProfile: vi.fn(),
 }));
@@ -127,8 +129,17 @@ describe('authService', () => {
     const result = await signInWithGoogle({ keepSignedIn: true });
 
     expect(firestoreMocks.setDoc).not.toHaveBeenCalled();
-    expect(result.profile.role).toBe('admin');
-    expect(result.tokenRole).toBe('admin');
+    expect(result?.profile.role).toBe('admin');
+    expect(result?.tokenRole).toBe('admin');
+  });
+
+  it('falls back to Google redirect sign-in when browser blocks popup', async () => {
+    authMocks.signInWithPopup.mockRejectedValueOnce({ code: 'auth/popup-blocked' });
+
+    const result = await signInWithGoogle({ keepSignedIn: true });
+
+    expect(result).toBeNull();
+    expect(authMocks.signInWithRedirect).toHaveBeenCalledTimes(1);
   });
 
   it('sends password reset email, updates profile without modifying role, and signs out', async () => {

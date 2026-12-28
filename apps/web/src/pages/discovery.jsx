@@ -13,6 +13,7 @@ import { createAccountSchema, profileUpdateSchema, signInSchema } from '../lib/s
 import { isFirebaseConfigured } from '../lib/firebase/client.ts';
 import { USE_PLACEHOLDERS } from '../lib/placeholders/config.js';
 import {
+  completeGoogleRedirectSignIn,
   createAccountWithEmail,
   mapAuthError,
   sendPasswordReset,
@@ -271,6 +272,28 @@ export function AuthPage({ create = false }) {
     if (userProfile.targetCareerSlug) setTargetCareerSlug(userProfile.targetCareerSlug);
   }, [userProfile]);
 
+  useEffect(() => {
+    if (!isFirebaseConfigured() || typeof completeGoogleRedirectSignIn !== 'function') return undefined;
+    let active = true;
+    completeGoogleRedirectSignIn()
+      .then((session) => {
+        if (!active || !session) return;
+        setSession(session.user, session.profile, session.tokenRole);
+        notify('Signed in with Google', 'success');
+        if (needsOnboarding(session.profile)) {
+          setStep('interests');
+        } else {
+          navigate('/tracker');
+        }
+      })
+      .catch((error) => {
+        if (active) setAuthError(mapAuthError(error));
+      });
+    return () => {
+      active = false;
+    };
+  }, [navigate, notify, setSession]);
+
   const switchMode = (nextCreating) => {
     setCreating(nextCreating);
     setAuthError('');
@@ -352,6 +375,10 @@ export function AuthPage({ create = false }) {
         interestTags: selected,
         targetCareerSlug,
       });
+      if (!session) {
+        notify('Redirecting to Google sign-in...', 'info');
+        return;
+      }
       setSession(session.user, session.profile, session.tokenRole);
       notify('Signed in with Google', 'success');
       if (needsOnboarding(session.profile)) {

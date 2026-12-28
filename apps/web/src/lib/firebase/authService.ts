@@ -2,12 +2,14 @@ import {
   browserLocalPersistence,
   browserSessionPersistence,
   createUserWithEmailAndPassword,
+  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
   sendPasswordResetEmail,
   setPersistence,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   updateProfile,
   type Auth,
@@ -62,7 +64,8 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
   'auth/invalid-email': 'Enter a valid email address.',
   'auth/too-many-requests': 'Too many attempts. Wait a moment before trying again.',
   'auth/popup-closed-by-user': 'Google sign-in was cancelled before finishing.',
-  'auth/popup-blocked': 'Your browser blocked the sign-in popup. Allow popups and try again.',
+  'auth/popup-blocked': 'Your browser blocked the sign-in popup. Redirecting to Google sign-in instead...',
+  'auth/unauthorized-domain': 'This domain is not authorized for sign-in yet. Add it in Firebase Console → Authentication → Settings → Authorized domains.',
   'auth/network-request-failed': 'Network error. Check your connection and try again.',
   'auth/firebase-not-configured': 'Firebase is not configured in this environment yet.',
 };
@@ -191,16 +194,54 @@ export async function createAccountWithEmail({
   return { user: credential.user, profile, tokenRole };
 }
 
-/** Signs in with Google popup and creates a Firestore profile for first-time users. */
+/** Signs in with Google popup without breaking the click gesture, falling back to redirect if blocked. */
 export async function signInWithGoogle({
   keepSignedIn = true,
   interestTags = [],
   targetCareerSlug = '',
-}: GoogleSignInInput = {}): Promise<AuthSessionResult> {
+}: GoogleSignInInput = {}): Promise<AuthSessionResult | null> {
   const { auth } = requireFirebaseServices();
-  await applyPersistence(auth, keepSignedIn);
   const provider = new GoogleAuthProvider();
-  const credential = await signInWithPopup(auth, provider);
+  provider.setCustomParameters({ prompt: 'select_account' });
+
+  let credential;
+  try {
+    // Do NOT await setPersistence before signInWithPopup: any await before window.open()
+    // expires Chrome's transient user gesture and triggers auth/popup-blocked.
+    credential = await signInWithPopup(auth, provider);
+  } catch (error) {
+    const code = (error as { code?: string })?.code;
+    if (code === 'auth/popup-blocked') {
+      if (!keepSignedIn) {
+        await applyPersistence(auth, false).catch(() => {});
+      }
+      await signInWithRedirect(auth, provider);
+      return null;
+    }
+    throw error;
+  }
+
+  if (!keepSignedIn) {
+    await applyPersistence(auth, false).catch(() => {});
+  }
+
+  const profile = await ensureUserProfile(credential.user, {
+    interestTags,
+    targetCareerSlug,
+  });
+  const tokenRole = await resolveTokenRole(credential.user);
+  return { user: credential.user, profile, tokenRole };
+}
+
+/** Completes a Google redirect sign-in when returning from signInWithRedirect. */
+export async function completeGoogleRedirectSignIn({
+  interestTags = [],
+  targetCareerSlug = '',
+}: Omit<GoogleSignInInput, 'keepSignedIn'> = {}): Promise<AuthSessionResult | null> {
+  const { auth } = requireFirebaseServices();
+  const credential = await getRedirectResult(auth);
+  if (!credential?.user) return null;
+
   const profile = await ensureUserProfile(credential.user, {
     interestTags,
     targetCareerSlug,
