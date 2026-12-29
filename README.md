@@ -31,7 +31,7 @@ CS CareerPrep is a centralized, student-controlled web platform for discovering 
 |---|---|
 | **Frontend** | React 19, Vite 7, React Router 7, Tailwind CSS v4 (Compiler Daylight neo-brutalist design tokens), `lucide-react`, `react-hook-form`, `zod` |
 | **Database & Auth** | Firebase Authentication (Email/Password + Google) & **Cloud Firestore** (NoSQL document store) secured by `firestore.rules` |
-| **Serverless Backend (Spark / \$0)** | Vercel Serverless Function (`api/aiCareerChat.js`) using Node.js, Firestore REST grounding, Firebase ID token verification, and Gemini REST API |
+| **Serverless Backend (Spark / \$0)** | Vercel Serverless Functions (`api/aiCareerChat.js`, `api/parseEventFlyerOrCaption.js`, `api/scrapePublicEvents.js`) using Node.js, Firestore REST, Firebase ID token verification, and Gemini REST API |
 | **Cloud Functions (Optional Blaze)** | `functions/` — TypeScript `onCall` functions (`aiCareerChat`, `parseEventFlyerOrCaption`, `scrapePublicEvents`, `youtubeResourceSearch`, `syncYouTubeResources`, `syncNewsAndOss`, `seedCareerPaths`, `seedCertificationGuides`, `setAdminRole`) |
 | **Testing & Quality** | Vitest, React Testing Library, Node test runner, Playwright, ESLint, Stylelint, HTMLHint, TypeScript (`tsc --noEmit`) |
 
@@ -43,9 +43,12 @@ CS CareerPrep is a centralized, student-controlled web platform for discovering 
 
 ```text
 CAT304-G35-Project/
-├── api/                         # Vercel serverless Node.js AI endpoint + tests
+├── api/                         # Vercel serverless Node.js endpoints + tests
+│   ├── _ingest.js               # Shared auth, validation, dedup, robots & Firestore REST helpers
 │   ├── aiCareerChat.js
-│   └── aiCareerChat.test.js
+│   ├── parseEventFlyerOrCaption.js
+│   ├── scrapePublicEvents.js
+│   └── *.test.js
 ├── apps/web/                    # React + Vite web application
 │   ├── index.html
 │   ├── public/                  # Static pages, manifest, favicon, style guide
@@ -98,13 +101,13 @@ npm run dev
 - `VITE_FIREBASE_APP_ID`
 - `VITE_CHAT_API_URL` *(optional — Vercel endpoint e.g. `https://your-app.vercel.app/api/aiCareerChat`; if omitted, calls Firebase Cloud Function `aiCareerChat`)*
 
-### Vercel AI endpoint (`api/aiCareerChat.js`)
-- `GEMINI_API_KEY` — Gemini API key (**server-side only**)
-- `FIREBASE_PROJECT_ID` — Firebase project ID for read-only Firestore grounding
-- `ALLOWED_ORIGINS` — Comma-separated allowed origins (required in production; wildcard `*` disabled in prod)
-- `FIREBASE_WEB_API_KEY` — Enables Firebase ID token verification & personalized `users/{uid}` reads
-- `REQUIRE_AUTH` — Set to `true` in production to reject unauthenticated AI requests (`401`)
-- `GEMINI_MODEL` — Optional override (default: `gemini-3.5-flash-lite`)
+### Vercel Serverless endpoints (`api/`)
+- `GEMINI_API_KEY` — Gemini API key (**server-side only**, required by `aiCareerChat.js` and `parseEventFlyerOrCaption.js`)
+- `FIREBASE_PROJECT_ID` — Firebase project ID (import endpoints fall back to `VITE_FIREBASE_PROJECT_ID`)
+- `FIREBASE_WEB_API_KEY` — Firebase Web API key for ID token verification (import endpoints fall back to `VITE_FIREBASE_API_KEY`)
+- `ALLOWED_ORIGINS` — Comma-separated allowed origins (same-host Vercel requests are allowed automatically; wildcard `*` disabled in prod)
+- `REQUIRE_AUTH` — Set to `true` in production to reject unauthenticated AI chat requests (`401`)
+- `GEMINI_MODEL` — Optional model override
 
 ### Firebase Cloud Functions (`functions/`)
 - Secrets via `firebase functions:secrets:set`: `GEMINI_API_KEY`, `YOUTUBE_API_KEY`
@@ -142,6 +145,6 @@ npm --prefix apps/web run build
 npm --prefix functions run lint
 npm --prefix functions run test
 
-# Vercel AI endpoint tests
-node --test api/aiCareerChat.test.js
+# Vercel serverless endpoint tests
+node --test api/aiCareerChat.test.js api/parseEventFlyerOrCaption.test.js api/scrapePublicEvents.test.js
 ```
