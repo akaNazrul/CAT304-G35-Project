@@ -168,6 +168,11 @@
   background: var(--color-coral);
 }
 
+.fcw-limit-note {
+  border-style: solid;
+  background: var(--color-coral);
+}
+
 .fcw-error p,
 .fcw-signin-note p {
   margin: 0;

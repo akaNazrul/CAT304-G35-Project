@@ -24,6 +24,7 @@ import {
 } from '../features/opportunities/opportunityService.js';
 import { saveYoutubeLearningResource } from '../lib/firebase/adminService.ts';
 import { getFirebaseFunctions, isFirebaseConfigured } from '../lib/firebase.js';
+import { mapAuthError, updateUserProfile } from '../lib/firebase/authService.ts';
 import { USE_PLACEHOLDERS } from '../lib/placeholders/config.js';
 import { careerPaths } from '../lib/placeholders/mock/mockData.ts';
 import { OPPORTUNITY_CATEGORIES } from '../types/schema.ts';
@@ -43,7 +44,7 @@ const SAMPLE_YOUTUBE_RESULTS = [
 ];
 
 export function AssistantPage() {
-  const { user, userProfile } = useApp();
+  const { user, userProfile, setUserProfile, authLoading, notify } = useApp();
   const {
     messages,
     message,
@@ -58,10 +59,16 @@ export function AssistantPage() {
     retry,
     firebaseReady,
     requiresSignIn,
+    dailyQuestionCount,
+    dailyLimitReached,
+    dailyUsageReady,
+    dailyUsageError,
     maxChars,
     quickPrompts,
   } = useCareerChat();
   const [targetCareer, setTargetCareer] = useState(userProfile?.targetCareerSlug || 'cybersecurity');
+  const [savingTargetCareer, setSavingTargetCareer] = useState(false);
+  const [targetCareerSaveError, setTargetCareerSaveError] = useState('');
 
   useEffect(() => {
     if (userProfile?.targetCareerSlug) {
@@ -72,71 +79,152 @@ export function AssistantPage() {
   const interests = userProfile?.interestTags?.length
     ? userProfile.interestTags
     : ['Cybersecurity', 'Python', 'Cloud', 'AI'];
+  const dailyUsagePercent = (dailyQuestionCount / 20) * 100;
+  const dailyUsageTone = dailyQuestionCount >= 20
+    ? 'full'
+    : dailyQuestionCount >= 16
+      ? 'warning'
+      : 'normal';
+  const chatDisabled = requiresSignIn || !dailyUsageReady || dailyLimitReached || Boolean(dailyUsageError) || thinking;
+
+  const handleTargetCareerChange = async (event) => {
+    const nextTargetCareer = event.target.value;
+    const previousTargetCareer = targetCareer;
+    setTargetCareer(nextTargetCareer);
+    setTargetCareerSaveError('');
+
+    if (!user || !isFirebaseConfigured()) {
+      const error = 'Sign in to save your target career.';
+      setTargetCareer(previousTargetCareer);
+      setTargetCareerSaveError(error);
+      notify(error, 'error');
+      return;
+    }
+
+    setSavingTargetCareer(true);
+    try {
+      const updatedProfile = await updateUserProfile(user.uid, {
+        fullName: userProfile?.fullName || user.displayName || 'Student',
+        interestTags: userProfile?.interestTags ?? [],
+        targetCareerSlug: nextTargetCareer,
+      });
+      if (!updatedProfile) throw new Error('Could not save your target career. Try again.');
+      setUserProfile(updatedProfile);
+    } catch (error) {
+      const message = mapAuthError(error);
+      setTargetCareer(previousTargetCareer);
+      setTargetCareerSaveError(message);
+      notify(message, 'error');
+    } finally {
+      setSavingTargetCareer(false);
+    }
+  };
 
   return (
     <div className="page-section">
       <div className="page-heading"><div className="page-heading__copy"><span className="eyebrow">Module 3 / AI Career Assistant</span><h1>Ask about your next step</h1></div></div>
-      <div className="assistant-layout">
-        <aside className="assistant-profile">
+      <div className={`assistant-layout${requiresSignIn ? ' assistant-layout--signed-out' : ''}`}>
+        {!requiresSignIn && (
+          <aside className="assistant-profile">
           <Card>
             <h2>Your profile</h2>
-            <p>{firebaseReady && user ? 'The assistant reads these from your profile to tailor its advice.' : 'The assistant reads these to tailor its sample answers.'}</p>
+            <p>{firebaseReady ? 'The assistant reads these from your profile to tailor its advice.' : 'The assistant reads these to tailor its sample answers.'}</p>
             <span className="eyebrow">Interests</span>
             <div className="stage-skills">
               {interests.map((tag, index) => (
                 <Pill key={tag} tone={index < 2 ? 'lime' : 'neutral'}>{tag}</Pill>
               ))}
             </div>
-            <Select label="Target career" value={targetCareer} onChange={(event) => setTargetCareer(event.target.value)}>
+            <Select
+              label="Target career"
+              value={targetCareer}
+              onChange={handleTargetCareerChange}
+              disabled={savingTargetCareer}
+            >
               {careerPaths.map((path) => <option key={path.slug} value={path.slug}>{path.title}</option>)}
             </Select>
-            <Button as={Link} to={user ? '/profile' : '/sign-in'} variant="secondary">{user ? 'Edit interests' : 'Sign in to personalize'}</Button>
-            <hr className="divider" /><span className="eyebrow">Usage</span><p>{firebaseReady ? 'Up to 20 AI questions per hour' : '6 of 20 sample questions used this hour'}</p><div className="usage-meter"><span /></div>
+            {savingTargetCareer && <span role="status">Saving target career...</span>}
+            {targetCareerSaveError && <span role="alert">{targetCareerSaveError}</span>}
+            <Button as={Link} to="/profile" variant="secondary">Edit interests</Button>
+            <hr className="divider" />
+            <span className="eyebrow">Daily question limit</span>
+            <p className="usage-meter__summary">{dailyQuestionCount} / 20 questions used today</p>
+            <div
+              className={`usage-meter usage-meter--${dailyUsageTone}`}
+              role="progressbar"
+              aria-label="Daily AI question usage"
+              aria-valuemin={0}
+              aria-valuemax={20}
+              aria-valuenow={dailyQuestionCount}
+            >
+              <span style={{ width: `${dailyUsagePercent}%` }} />
+            </div>
+            <p className="usage-meter__remaining">
+              {dailyLimitReached
+                ? 'Daily limit reached. It resets tomorrow.'
+                : `${20 - dailyQuestionCount} remaining`}
+            </p>
+            {dailyUsageError && <p className="usage-meter__error" role="alert">{dailyUsageError}</p>}
           </Card>
-        </aside>
+          </aside>
+        )}
         <section className="chat-panel" aria-label="Career assistant chat">
           <header className="chat-panel__header"><div><Bot size={23} /><h2>Career Assistant</h2></div><Pill>Not a recruiter</Pill></header>
           <div className="chat-disclaimer"><ShieldCheck size={18} aria-hidden="true" /><strong>{disclaimer}</strong></div>
           <div className="chat-transcript" aria-live="polite">
-            {messages.map((item, index) => <article className={`chat-bubble chat-bubble--${item.role}`} key={`${item.role}-${index}`}><span className="eyebrow">{item.role === 'assistant' ? 'Assistant' : 'You'}</span><p>{item.text}</p></article>)}
-            {thinking && <div className="chat-thinking" role="status"><span>Assistant is thinking</span><i /><i /><i /></div>}
-            {fallback && <div className="assistant-fallback" role="alert"><strong>Assistant unavailable</strong><p>{errorMessage || 'The assistant could not complete your request. Try again in a moment.'}</p><Button variant="yellow" onClick={retry}>Try again</Button></div>}
             {requiresSignIn && (
-              <div className="assistant-fallback" role="status">
-                <strong>Sign in required</strong>
-                <p>Sign in to ask live questions grounded in published opportunities and events.</p>
-                <Button as={Link} to="/sign-in" variant="primary">Sign in</Button>
+              <div className="assistant-access-card" role="status">
+                <h3>{authLoading ? 'Checking your sign-in' : 'Sign in to start chatting'}</h3>
+                <p>
+                  {authLoading
+                    ? 'Please wait while we check your account.'
+                    : 'Your AI Career Assistant is available when you are signed in. Sign in to ask questions grounded in published opportunities and events.'}
+                </p>
+                {!authLoading && <Button as={Link} to="/sign-in" variant="primary">Sign in</Button>}
               </div>
             )}
-          </div>
-          <div className="chat-composer">
-            <div className="prompt-suggestions">
-              {quickPrompts.map((prompt) => (
-                <button
-                  type="button"
-                  key={prompt}
-                  disabled={thinking}
-                  onClick={() => (requiresSignIn ? setMessage(prompt) : sendPrompt(prompt))}
-                >
-                  {prompt}
-                </button>
-              ))}
-            </div>
-            <form onSubmit={send}>
-              <label className="sr-only" htmlFor="assistant-message">Ask about internships, career events or resume tips</label>
-              <input
-                id="assistant-message"
-                maxLength={maxChars}
-                value={message}
-                onChange={(event) => setMessage(event.target.value)}
-                placeholder="Ask about internships, events or resume tips"
-              />
-              <Button type="submit" variant="lime" disabled={!message.trim() || thinking}><Send size={17} />Send</Button>
-            </form>
-            {!firebaseReady && (
-              <button type="button" className="preview-fallback" onClick={() => setFallback(true)}>Preview timeout fallback</button>
+            {!requiresSignIn && messages.map((item, index) => <article className={`chat-bubble chat-bubble--${item.role}`} key={`${item.role}-${index}`}><span className="eyebrow">{item.role === 'assistant' ? 'Assistant' : 'You'}</span><p>{item.text}</p></article>)}
+            {!requiresSignIn && thinking && <div className="chat-thinking" role="status"><span>Assistant is thinking</span><i /><i /><i /></div>}
+            {!requiresSignIn && fallback && <div className="assistant-fallback" role="alert"><strong>Assistant unavailable</strong><p>{errorMessage || 'The assistant could not complete your request. Try again in a moment.'}</p><Button variant="yellow" onClick={retry}>Try again</Button></div>}
+            {!requiresSignIn && dailyLimitReached && (
+              <div className="assistant-fallback assistant-fallback--limit" role="status">
+                <strong>Daily question limit reached</strong>
+                <p>You have used all 20 questions for today. Your limit resets tomorrow.</p>
+              </div>
             )}
+            {!requiresSignIn && dailyUsageError && <div className="assistant-fallback" role="alert">{dailyUsageError}</div>}
           </div>
+          {!requiresSignIn && (
+            <div className="chat-composer">
+              <div className="prompt-suggestions">
+                {quickPrompts.map((prompt) => (
+                  <button
+                    type="button"
+                    key={prompt}
+                    disabled={chatDisabled}
+                    onClick={() => sendPrompt(prompt)}
+                  >
+                    {prompt}
+                  </button>
+                ))}
+              </div>
+              <form onSubmit={send}>
+                <label className="sr-only" htmlFor="assistant-message">Ask about internships, career events or resume tips</label>
+                <input
+                  id="assistant-message"
+                  maxLength={maxChars}
+                  value={message}
+                  onChange={(event) => setMessage(event.target.value)}
+                  placeholder="Ask about internships, events or resume tips"
+                  disabled={chatDisabled}
+                />
+                <Button type="submit" variant="lime" disabled={!message.trim() || chatDisabled}><Send size={17} />Send</Button>
+              </form>
+              {!firebaseReady && (
+                <button type="button" className="preview-fallback" onClick={() => setFallback(true)}>Preview timeout fallback</button>
+              )}
+            </div>
+          )}
         </section>
       </div>
     </div>

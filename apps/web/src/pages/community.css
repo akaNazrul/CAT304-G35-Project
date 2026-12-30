@@ -5,6 +5,10 @@
   gap: 1.2rem;
 }
 
+.assistant-layout--signed-out {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .assistant-profile .nb-card {
   display: grid;
   gap: 0.8rem;
@@ -17,17 +21,69 @@
 }
 
 .usage-meter {
+  width: 100%;
   height: 18px;
+  overflow: hidden;
   border: 2px solid var(--color-ink);
   background: var(--color-surface);
 }
 
 .usage-meter span {
   display: block;
-  width: 30%;
   height: 100%;
   border-right: 2px solid var(--color-ink);
   background: var(--color-lime);
+  transition: width 180ms ease;
+}
+
+.usage-meter--warning span {
+  background: var(--color-yellow);
+}
+
+.usage-meter--full span {
+  background: var(--color-coral);
+}
+
+.usage-meter__summary,
+.usage-meter__remaining {
+  margin: 0;
+  font-weight: 700;
+}
+
+.usage-meter__remaining {
+  font-size: 0.8rem;
+}
+
+.usage-meter__error {
+  margin: 0;
+  color: var(--color-coral);
+  font-size: 0.78rem;
+}
+
+.assistant-access-card {
+  display: grid;
+  max-width: 560px;
+  justify-items: start;
+  gap: 0.6rem;
+  border: 2px solid var(--color-ink);
+  border-radius: var(--radius-card);
+  background: var(--color-canvas);
+  padding: clamp(1rem, 3vw, 1.5rem);
+  box-shadow: var(--shadow-card);
+}
+
+.assistant-access-card h3,
+.assistant-access-card p {
+  margin: 0;
+}
+
+.assistant-access-card h3 {
+  font: 700 1.25rem/1.2 var(--font-display);
+}
+
+.assistant-access-card p {
+  color: #55554f;
+  line-height: 1.5;
 }
 
 .chat-panel {
@@ -135,6 +191,11 @@
   font-weight: 400;
 }
 
+.assistant-fallback--limit {
+  border-style: solid;
+  background: var(--color-coral);
+}
+
 .chat-composer {
   display: grid;
   gap: 0.75rem;
@@ -159,6 +220,11 @@
   padding: 0.4rem 0.7rem;
   font: 700 0.62rem var(--font-mono);
   text-transform: uppercase;
+}
+
+.prompt-suggestions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 
 .chat-composer form {

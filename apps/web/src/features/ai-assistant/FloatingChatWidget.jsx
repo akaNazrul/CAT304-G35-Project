@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Bot, Maximize2, Send, ShieldCheck, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '../../components/ui.jsx';
+import { useApp } from '../../contexts/AppContext.jsx';
 import { useCareerChat } from './useCareerChat.js';
 import './floating-chat-widget.css';
 
@@ -9,6 +10,7 @@ export function FloatingChatWidget() {
   const [open, setOpen] = useState(false);
   const transcriptRef = useRef(null);
   const inputRef = useRef(null);
+  const { authLoading } = useApp();
 
   const {
     messages,
@@ -22,6 +24,9 @@ export function FloatingChatWidget() {
     sendPrompt,
     retry,
     requiresSignIn,
+    dailyUsageReady,
+    dailyLimitReached,
+    dailyUsageError,
     maxChars,
     quickPrompts,
   } = useCareerChat();
@@ -96,7 +101,7 @@ export function FloatingChatWidget() {
           </div>
 
           <div className="fcw-transcript" ref={transcriptRef} aria-live="polite">
-            {messages.map((item, index) => (
+            {!requiresSignIn && messages.map((item, index) => (
               <article
                 className={`fcw-bubble fcw-bubble--${item.role}`}
                 key={`${item.role}-${index}`}
@@ -127,21 +132,37 @@ export function FloatingChatWidget() {
 
             {requiresSignIn && (
               <div className="fcw-signin-note" role="status">
-                <p>Sign in to ask live questions grounded in published opportunities.</p>
-                <Button as={Link} to="/sign-in" variant="primary" onClick={() => setOpen(false)}>
-                  Sign in
-                </Button>
+                <strong>{authLoading ? 'Checking your sign-in' : 'Sign in to start chatting'}</strong>
+                <p>
+                  {authLoading
+                    ? 'Please wait while we check your account.'
+                    : 'Sign in to use the AI Career Assistant and ask questions grounded in published opportunities.'}
+                </p>
+                {!authLoading && (
+                  <Button as={Link} to="/sign-in" variant="primary" onClick={() => setOpen(false)}>
+                    Sign in
+                  </Button>
+                )}
               </div>
+            )}
+            {!requiresSignIn && dailyLimitReached && (
+              <div className="fcw-signin-note fcw-limit-note" role="status">
+                <strong>Daily question limit reached</strong>
+                <p>You have used all 20 questions for today. Your limit resets tomorrow.</p>
+              </div>
+            )}
+            {!requiresSignIn && dailyUsageError && (
+              <div className="fcw-error" role="alert">{dailyUsageError}</div>
             )}
           </div>
 
-          <div className="fcw-composer">
+          {!requiresSignIn && <div className="fcw-composer">
             <div className="fcw-chips" aria-label="Quick career prompts">
               {quickPrompts.map((prompt) => (
                 <button
                   type="button"
                   key={prompt}
-                  disabled={thinking}
+                  disabled={thinking || !dailyUsageReady || dailyLimitReached || Boolean(dailyUsageError)}
                   onClick={() => handleChipClick(prompt)}
                 >
                   {prompt}
@@ -160,13 +181,13 @@ export function FloatingChatWidget() {
                 value={message}
                 onChange={(event) => setMessage(event.target.value)}
                 placeholder="Ask about roles, events or CV tips"
-                disabled={thinking}
+                disabled={thinking || !dailyUsageReady || dailyLimitReached || Boolean(dailyUsageError)}
               />
               <Button
                 type="submit"
                 variant="lime"
                 aria-label="Send message"
-                disabled={!message.trim() || thinking}
+                disabled={!message.trim() || thinking || !dailyUsageReady || dailyLimitReached || Boolean(dailyUsageError)}
               >
                 <Send size={16} aria-hidden="true" />
               </Button>
@@ -176,7 +197,7 @@ export function FloatingChatWidget() {
                 {message.length}/{maxChars}
               </span>
             )}
-          </div>
+          </div>}
         </section>
       )}
 
