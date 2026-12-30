@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "seed": "tsx seed/seed.ts",
+    "seed:prune": "tsx seed/seed.ts --prune-dummy",
     "set-admin": "tsx setAdminRole.ts"
   },
   "dependencies": {

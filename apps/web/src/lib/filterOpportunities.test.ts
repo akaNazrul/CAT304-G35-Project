@@ -6,13 +6,13 @@ import { opportunities } from './placeholders/mock/mockData.ts';
 describe('filterOpportunities', () => {
   it('matches title, organizer, category, and filter facets together', () => {
     const result = filterOpportunities(opportunities, {
-      query: 'example security',
+      query: 'jordansec',
       category: 'CTF',
       locationTypes: ['Remote'],
       costTypes: ['Free'],
       difficulties: ['Intermediate'],
     });
-    expect(result.map((item) => item.id)).toEqual(['sample-ctf']);
+    expect(result.map((item) => item.id)).toEqual(['seed-opp-13']);
   });
 
   it('returns all records when filters are blank and ignores query whitespace', () => {

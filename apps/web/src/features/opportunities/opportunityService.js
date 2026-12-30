@@ -15,8 +15,7 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
-import { getFirebaseAuth, getFirebaseDb, getFirebaseFunctions, isFirebaseConfigured } from '../../lib/firebase.js';
+import { getFirebaseAuth, getFirebaseDb, isFirebaseConfigured } from '../../lib/firebase.js';
 import { filterOpportunities } from '../../lib/filterOpportunities.ts';
 import { formatDeadlineDateInput, parseDeadlineDateInput, toTimestamp } from '../../lib/dates.ts';
 import { opportunitySubmissionSchema } from '../../lib/schemas.ts';
@@ -380,6 +379,27 @@ export async function submitOpportunity({ uid, values }) {
   return { id: docRef.id, status: 'draft' };
 }
 
+async function callAdminImportApi(endpoint, body) {
+  const user = getFirebaseAuth()?.currentUser;
+  if (!user || typeof user.getIdToken !== 'function') {
+    throw new Error('Admin sign in is required for this action.');
+  }
+  const idToken = await user.getIdToken();
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify(body),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(payload?.error || `Request failed with status ${response.status}.`);
+  }
+  return payload;
+}
+
 export async function triggerScrapePublicEvents(source) {
   if (source !== 'uninet' && source !== 'ctftime') {
     throw new Error('Unsupported scrape source.');
@@ -430,13 +450,8 @@ export async function triggerScrapePublicEvents(source) {
     return { created: 1, skipped: 0, mode: 'preview' };
   }
 
-  const functions = getFirebaseFunctions();
-  if (!functions) {
-    throw new Error('Cloud Functions client is not initialized.');
-  }
-  const callable = httpsCallable(functions, 'scrapePublicEvents');
-  const response = await callable({ source });
-  return response.data;
+  const scrapeApiUrl = String(import.meta.env.VITE_SCRAPE_API_URL || '').trim() || '/api/scrapePublicEvents';
+  return callAdminImportApi(scrapeApiUrl, { source });
 }
 
 function cleanUntrustedClientText(raw = '', maxLen = 300) {
@@ -618,16 +633,11 @@ export async function triggerParseEventFlyerOrCaption({ caption, imageBase64, fl
     return { draftId, fields };
   }
 
-  const functions = getFirebaseFunctions();
-  if (!functions) {
-    throw new Error('Cloud Functions client is not initialized.');
-  }
-  const callable = httpsCallable(functions, 'parseEventFlyerOrCaption');
-  const response = await callable({
+  const parseApiUrl = String(import.meta.env.VITE_PARSE_API_URL || '').trim() || '/api/parseEventFlyerOrCaption';
+  return callAdminImportApi(parseApiUrl, {
     caption: trimmedCaption || undefined,
     imageBase64: imageBase64 || undefined,
   });
-  return response.data;
 }
 
 export async function updateOpportunityDetails({ opportunityId, values }) {

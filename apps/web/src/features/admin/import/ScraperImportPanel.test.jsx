@@ -37,9 +37,9 @@ describe('ScraperImportPanel', () => {
       expect(screen.getAllByText('Created: 1')).toHaveLength(2);
     });
 
-    expect(screen.getByRole('link', { name: /Open draft review queue/i })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /Review drafts in Content/i })).toHaveAttribute(
       'href',
-      '/admin/review',
+      '/admin/content',
     );
   });
 

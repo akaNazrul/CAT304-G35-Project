@@ -120,11 +120,12 @@ export function normalizeExtractedCandidate(
   );
   const safeTitle = title.length >= 4 ? title : 'Imported Student Tech Event';
 
-  const organizer = sanitizeText(
+  const rawOrganizer = sanitizeText(
     extracted.organizer || 'Student Club Organizer',
     80,
     'Student Club Organizer',
   );
+  const organizer = rawOrganizer.length >= 2 ? rawOrganizer : 'Student Club Organizer';
 
   const inferredCat = inferCategory(combinedText, 'Hackathon') as OpportunityCategory;
   const category = pickExactEnum(extracted.category, OPPORTUNITY_CATEGORIES, inferredCat);
@@ -138,11 +139,13 @@ export function normalizeExtractedCandidate(
   ) as LocationType;
   const locationType = pickExactEnum(extracted.locationType, LOCATION_TYPES, inferredLocType);
 
-  const locationDetail = sanitizeText(
-    extracted.locationDetail || (locationType === 'Remote' ? 'Online' : 'Malaysia'),
+  const defaultLocationDetail = locationType === 'Remote' ? 'Online' : 'Malaysia';
+  const rawLocationDetail = sanitizeText(
+    extracted.locationDetail || defaultLocationDetail,
     120,
-    locationType === 'Remote' ? 'Online' : 'Malaysia',
+    defaultLocationDetail,
   );
+  const locationDetail = rawLocationDetail.length >= 2 ? rawLocationDetail : defaultLocationDetail;
 
   const inferredCost = inferCostType(combinedText, 'Free') as CostType;
   const costType = pickExactEnum(extracted.costType, COST_TYPES, inferredCost);

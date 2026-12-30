@@ -81,6 +81,19 @@ describe('parseEventFlyerOrCaption', () => {
     expect(candidate.externalUrl).toBe('https://cs.usm.my/events/cyber-ctf-2027');
     expect(candidate.description).not.toContain('<div>');
     expect(/\p{Extended_Pictographic}/u.test(candidate.description)).toBe(false);
+
+    const shortFields = normalizeExtractedCandidate(
+      {
+        title: 'Penang Dev Sprint 2027',
+        organizer: 'X',
+        locationType: 'On-Site',
+        locationDetail: 'A',
+        description: 'Student sprint for Malaysian CS undergraduates in Penang.',
+      },
+      '',
+    );
+    expect(shortFields.organizer).toBe('Student Club Organizer');
+    expect(shortFields.locationDetail).toBe('Malaysia');
   });
 
   it('writes an ig_ai_import draft and logs IG_AI_IMPORT in auditLogs', async () => {

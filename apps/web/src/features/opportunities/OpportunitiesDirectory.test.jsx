@@ -26,13 +26,17 @@ describe('OpportunitiesDirectory', () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByRole('heading', { name: 'Campus Build Sprint' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: "CODE RUSH '27: National Competitive Programming Competition" }),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'CTFs' }));
     await waitFor(() => {
-      expect(screen.queryByRole('heading', { name: 'Campus Build Sprint' })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('heading', { name: "CODE RUSH '27: National Competitive Programming Competition" }),
+      ).not.toBeInTheDocument();
     });
-    expect(screen.getByRole('heading', { name: 'Beginner Capture the Flag' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'UofTCTF 2027' })).toBeInTheDocument();
 
     const searchInput = screen.getByLabelText('Search by title or organizer');
     await user.type(searchInput, 'zzznomatch999');
@@ -45,14 +49,16 @@ describe('OpportunitiesDirectory', () => {
     );
 
     await user.click(screen.getByRole('button', { name: 'Clear filters' }));
-    expect(await screen.findByRole('heading', { name: 'Campus Build Sprint' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: "CODE RUSH '27: National Competitive Programming Competition" }),
+    ).toBeInTheDocument();
   });
 
   it('loads saved tracker IDs once instead of querying per card', async () => {
     localStorage.setItem('cs-careerprep-role', 'Student');
     const batchSpy = vi
       .spyOn(opportunityService, 'fetchSavedOpportunityIds')
-      .mockResolvedValueOnce(new Set(['sample-hackathon']));
+      .mockResolvedValueOnce(new Set(['seed-opp-10']));
     const perCardSpy = vi.spyOn(opportunityService, 'getTrackedItemStatus');
 
     try {
@@ -64,10 +70,14 @@ describe('OpportunitiesDirectory', () => {
         </MemoryRouter>,
       );
 
-      expect(await screen.findByRole('heading', { name: 'Campus Build Sprint' })).toBeInTheDocument();
+      expect(
+        await screen.findByRole('heading', { name: "CODE RUSH '27: National Competitive Programming Competition" }),
+      ).toBeInTheDocument();
       expect(batchSpy).toHaveBeenCalledTimes(1);
       expect(perCardSpy).not.toHaveBeenCalled();
-      expect(screen.getByRole('button', { name: 'Unsave Campus Build Sprint' })).toHaveAttribute(
+      expect(
+        screen.getByRole('button', { name: "Unsave CODE RUSH '27: National Competitive Programming Competition" }),
+      ).toHaveAttribute(
         'aria-pressed',
         'true',
       );

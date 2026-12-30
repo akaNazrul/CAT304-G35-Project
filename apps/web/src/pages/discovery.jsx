@@ -57,7 +57,9 @@ export function HomePage() {
   // same flag the service layer uses rather than on Firebase config alone.
   const firebaseReady = isFirebaseConfigured() && !USE_PLACEHOLDERS;
   const [closingSoon, setClosingSoon] = useState(() =>
-    firebaseReady ? [] : opportunities.filter((item) => item.id !== 'sample-perks').slice(0, 3),
+    firebaseReady
+      ? []
+      : [...opportunities].sort((a, b) => a.deadline.seconds - b.deadline.seconds).slice(0, 3),
   );
   const [closingLoading, setClosingLoading] = useState(firebaseReady);
   const [dashboardStats, setDashboardStats] = useState({

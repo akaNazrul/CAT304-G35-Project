@@ -111,8 +111,8 @@ export function ScraperImportPanel({ onImportComplete }) {
         })}
       </div>
 
-      <Button as={Link} to="/admin/review" variant="secondary">
-        Open draft review queue <ArrowRight size={16} aria-hidden="true" />
+      <Button as={Link} to="/admin/content" variant="secondary">
+        Review drafts in Content <ArrowRight size={16} aria-hidden="true" />
       </Button>
     </Card>
   );

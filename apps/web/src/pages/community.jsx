@@ -34,11 +34,11 @@ import './community.css';
 
 const SAMPLE_YOUTUBE_RESULTS = [
   {
-    videoId: 'sample-yt-01',
-    title: 'Sample tutorial result',
-    channel: 'Example channel',
+    videoId: 'CLh2ACdXNbc',
+    title: "20% of Linux Commands You'll Use 80% of the Time",
+    channel: 'TechWorld with Nana',
     thumbnailUrl: '',
-    duration: '12:40',
+    duration: '40:15',
   },
 ];
 

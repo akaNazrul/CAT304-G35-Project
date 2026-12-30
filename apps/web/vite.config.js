@@ -8,9 +8,13 @@ import tailwindcss from '@tailwindcss/vite';
 const configDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(configDir, '../..');
 
-function loadRootEnvFile() {
-  for (const filename of ['.env', '.env.local']) {
-    const filePath = path.join(repoRoot, filename);
+function loadLocalEnvFiles() {
+  for (const filePath of [
+    path.join(repoRoot, '.env'),
+    path.join(repoRoot, '.env.local'),
+    path.join(configDir, '.env'),
+    path.join(configDir, '.env.local'),
+  ]) {
     if (!fs.existsSync(filePath)) continue;
     const lines = fs.readFileSync(filePath, 'utf8').split(/\r?\n/);
     for (const rawLine of lines) {
@@ -42,24 +46,29 @@ function readRequestBody(req) {
   });
 }
 
-function localCareerChatApiPlugin() {
-  const handlerPath = path.join(repoRoot, 'api', 'aiCareerChat.js');
+function localVercelApiPlugin() {
+  const routes = {
+    '/api/aiCareerChat': path.join(repoRoot, 'api', 'aiCareerChat.js'),
+    '/api/parseEventFlyerOrCaption': path.join(repoRoot, 'api', 'parseEventFlyerOrCaption.js'),
+    '/api/scrapePublicEvents': path.join(repoRoot, 'api', 'scrapePublicEvents.js'),
+  };
 
   return {
-    name: 'local-career-chat-api',
+    name: 'local-vercel-api',
     apply: 'serve',
     configureServer(server) {
-      loadRootEnvFile();
+      loadLocalEnvFiles();
 
       server.middlewares.use(async (req, res, next) => {
         const pathname = (req.url || '').split('?')[0];
-        if (pathname !== '/api/aiCareerChat') {
+        const handlerPath = routes[pathname];
+        if (!handlerPath) {
           next();
           return;
         }
 
         try {
-          loadRootEnvFile();
+          loadLocalEnvFiles();
           const rawBody = req.method === 'POST' ? await readRequestBody(req) : '';
           let parsedBody = null;
           if (rawBody) {
@@ -74,6 +83,7 @@ function localCareerChatApiPlugin() {
             method: req.method,
             headers: req.headers,
             body: parsedBody,
+            socket: req.socket,
           };
 
           const vercelRes = {
@@ -102,7 +112,7 @@ function localCareerChatApiPlugin() {
           await mod.default(vercelReq, vercelRes);
         } catch (error) {
           console.error(
-            `[local-career-chat-api] Middleware error: ${error instanceof Error ? error.message : 'Unknown error'}`,
+            `[local-vercel-api] Middleware error (${pathname}): ${error instanceof Error ? error.message : 'Unknown error'}`,
           );
           if (!res.headersSent) {
             res.statusCode = 500;
@@ -116,7 +126,7 @@ function localCareerChatApiPlugin() {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), localCareerChatApiPlugin()],
+  plugins: [react(), tailwindcss(), localVercelApiPlugin()],
   test: {
     environment: 'jsdom',
     setupFiles: './src/test/setup.js',
