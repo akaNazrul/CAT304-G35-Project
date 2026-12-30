@@ -49,6 +49,18 @@ function renderWidget() {
   );
 }
 
+function signInUser(uid = 'u1') {
+  authServiceMocks.subscribeToAuthState.mockImplementation((callback) => {
+    callback({ user: { uid, email: 'student@usm.my' }, profile: { role: 'student' } });
+    return () => {};
+  });
+}
+
+function getTodayKey() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
 describe('FloatingChatWidget', () => {
   afterEach(() => {
     cleanup();
@@ -58,6 +70,7 @@ describe('FloatingChatWidget', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
     vi.stubEnv('VITE_CHAT_API_URL', '');
     placeholderConfigMocks.USE_PLACEHOLDERS = true;
     firebaseClientMocks.isFirebaseConfigured.mockReturnValue(false);
@@ -67,7 +80,7 @@ describe('FloatingChatWidget', () => {
     });
   });
 
-  it('toggles open and closed with quick-prompt chips and disclaimer', async () => {
+  it('shows a sign-in prompt and no active composer for signed-out visitors', async () => {
     const user = userEvent.setup();
     renderWidget();
 
@@ -75,19 +88,22 @@ describe('FloatingChatWidget', () => {
 
     await user.click(screen.getByRole('button', { name: /open ai career assistant/i }));
     expect(screen.getByRole('dialog', { name: /career assistant/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Latest internships' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Upcoming career events' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Resume tips' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/sign-in');
+    expect(screen.queryByLabelText(/ask about internships/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Latest internships' })).not.toBeInTheDocument();
 
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('sends quick prompts in preview mode and politely declines off-topic input', async () => {
+  it('sends quick prompts for signed-in preview users and politely declines off-topic input', async () => {
+    firebaseClientMocks.isFirebaseConfigured.mockReturnValue(true);
+    signInUser();
     const user = userEvent.setup();
     renderWidget();
 
     await user.click(screen.getByRole('button', { name: /open ai career assistant/i }));
+    expect(screen.getByRole('button', { name: 'Latest internships' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Latest internships' }));
 
     await waitFor(() => {
@@ -106,10 +122,7 @@ describe('FloatingChatWidget', () => {
   it('calls aiCareerChat with at most 6 history turns and displays error retry on failure', async () => {
     placeholderConfigMocks.USE_PLACEHOLDERS = false;
     firebaseClientMocks.isFirebaseConfigured.mockReturnValue(true);
-    authServiceMocks.subscribeToAuthState.mockImplementation((callback) => {
-      callback({ user: { uid: 'u1', email: 'student@usm.my' }, profile: { role: 'student' } });
-      return () => {};
-    });
+    signInUser();
 
     callableMock
       .mockResolvedValueOnce({
@@ -158,13 +171,14 @@ describe('FloatingChatWidget', () => {
     renderWidget();
     await user.click(screen.getByRole('button', { name: /open ai career assistant/i }));
 
-    expect(screen.getByText(/sign in to ask live questions/i)).toBeInTheDocument();
+    expect(screen.getByText(/sign in to start chatting/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/sign-in');
   });
 
   it('calls VITE_CHAT_API_URL via POST fetch instead of httpsCallable when configured', async () => {
     placeholderConfigMocks.USE_PLACEHOLDERS = false;
     firebaseClientMocks.isFirebaseConfigured.mockReturnValue(true);
+    signInUser();
     vi.stubEnv('VITE_CHAT_API_URL', 'https://demo.vercel.app/api/aiCareerChat');
 
     const fetchMock = vi.fn().mockResolvedValue({
@@ -196,5 +210,25 @@ describe('FloatingChatWidget', () => {
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(body.message).toBe('Latest internships');
     expect(body.history.length).toBeLessThanOrEqual(6);
+  });
+
+  it('enforces the shared 20-question daily limit after a successful answer', async () => {
+    const uid = 'daily-limit-user';
+    firebaseClientMocks.isFirebaseConfigured.mockReturnValue(true);
+    signInUser(uid);
+    window.localStorage.setItem(`careerAssistantDailyUsage:${uid}:${getTodayKey()}`, '19');
+
+    const user = userEvent.setup();
+    renderWidget();
+    await user.click(screen.getByRole('button', { name: /open ai career assistant/i }));
+    const promptButton = await screen.findByRole('button', { name: 'Latest internships' });
+    await user.click(promptButton);
+
+    await waitFor(() => {
+      expect(window.localStorage.getItem(`careerAssistantDailyUsage:${uid}:${getTodayKey()}`)).toBe('20');
+    });
+    expect(await screen.findByText(/your limit resets tomorrow/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/ask about internships/i)).toBeDisabled();
+    expect(screen.getByRole('button', { name: /send message/i })).toBeDisabled();
   });
 });
