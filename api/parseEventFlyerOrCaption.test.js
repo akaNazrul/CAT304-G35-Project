@@ -5,6 +5,7 @@ import handler from './parseEventFlyerOrCaption.js';
 const originalFetch = global.fetch;
 const ENV_KEYS = [
   'GEMINI_API_KEY',
+  'GEMINI_MODEL',
   'FIREBASE_PROJECT_ID',
   'FIREBASE_WEB_API_KEY',
   'VITE_FIREBASE_PROJECT_ID',
@@ -234,4 +235,82 @@ test('falls back to VITE_FIREBASE_* env vars and normalizes 1-char organizer/loc
   assert.equal(res.payload.draftId, 'draft-fallback');
   assert.equal(res.payload.fields.organizer, 'Student Club Organizer');
   assert.equal(res.payload.fields.locationDetail, 'Malaysia');
+});
+
+test('falls back to gemini-2.5-flash when primary model fails and skips thought parts', async () => {
+  setFirebaseEnv();
+  delete process.env.GEMINI_MODEL;
+  const geminiCalls = [];
+
+  global.fetch = async (url, init) => {
+    const target = String(url);
+    if (target.includes('identitytoolkit.googleapis.com')) {
+      return new Response(
+        JSON.stringify({ users: [{ localId: 'a1', email: 'admin@usm.my', customAttributes: '{"role":"admin"}' }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    if (target.includes('generativelanguage.googleapis.com')) {
+      const payload = JSON.parse(init.body);
+      geminiCalls.push({ url: target, thinkingConfig: payload.generationConfig.thinkingConfig });
+      if (target.includes('gemini-3.5-flash-lite')) {
+        return new Response(
+          JSON.stringify({ error: { status: 'NOT_FOUND', message: 'model unavailable' } }),
+          { status: 404, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  { thought: true, text: 'Let me think about the event details first.' },
+                  {
+                    text: JSON.stringify({
+                      title: 'USM Security Workshop 2027',
+                      organizer: 'USM CS Society',
+                      category: 'Conference',
+                      domainTag: 'Cybersecurity',
+                      locationType: 'On-Site',
+                      locationDetail: 'USM Penang',
+                      costType: 'Free',
+                      difficulty: 'Beginner',
+                      deadline: '2027-05-20',
+                      externalUrl: 'https://cs.usm.my/events/security',
+                      description: 'Hands-on student cybersecurity workshop hosted at USM Penang.',
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    if (target.includes('/documents/opportunities')) {
+      return new Response(
+        JSON.stringify({ name: 'projects/test-project/databases/(default)/documents/opportunities/draft-retry' }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    if (target.includes('/documents/auditLogs')) {
+      return new Response(
+        JSON.stringify({ name: 'projects/test-project/databases/(default)/documents/auditLogs/audit-retry' }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    throw new Error(`Unexpected fetch URL: ${target}`);
+  };
+
+  const res = createRes();
+  await handler(createReq('parse-model-fallback', { caption: 'USM Security Workshop 2027' }), res);
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.payload.draftId, 'draft-retry');
+  assert.equal(res.payload.fields.title, 'USM Security Workshop 2027');
+  assert.equal(geminiCalls.length, 2);
+  assert.deepEqual(geminiCalls[0].thinkingConfig, { thinkingLevel: 'minimal' });
+  assert.deepEqual(geminiCalls[1].thinkingConfig, { thinkingBudget: 0 });
 });
